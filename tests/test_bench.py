@@ -196,7 +196,7 @@ class BenchmarkTests(unittest.TestCase):
         guide = (bench.ROOT / "references" / "runtime.md").read_text(encoding="utf-8")
         example = guide.split("> KarenBench ON · Live self-assessment", 1)[1].split(
             "The numbers above are illustrative:", 1)[0]
-        values = dict(re.findall(r"([A-Za-z ]+): (\\d+%|N/A|UNKNOWN)", example))
+        values = {name.strip(): value for name, value in re.findall(r"([A-Za-z ]+): (\d+%|N/A|UNKNOWN)", example)}
         scores = [int(values[name][:-1]) for name in bench.FRICTION_DIMENSIONS
                   if values[name].endswith("%")]
         self.assertEqual(len(scores), 8)
