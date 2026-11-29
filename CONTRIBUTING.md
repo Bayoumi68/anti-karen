@@ -8,6 +8,8 @@ For a new KarenBench case, include a synthetic or authorized, anonymized convers
 
 Keep the ten named Karen criteria (the original nine plus Slacker Index) and their order consistent across the runtime guide, cases, scorer, and documentation. Do not add, rename, merge, or remove them without an explicit rubric revision. Keep quality and critical checks separate. Preserve the ON/OFF control, distinguish live self-assessment from measured results, and never commit invented or private reports.
 
+The HTML dashboard is a local renderer, not a second benchmark. Keep its score calculation, names, quality states and fallback aligned with the runtime rubric. Never include raw conversations, external resources, or real user session data in tests or generated distribution files.
+
 ## Distribution
 
 The root skill and supporting files are canonical. The complete skill in `skills/anti-karen/` is a generated distribution mirror used by the plugin and clean standalone installations. Never hand-edit the mirror. After editing source files or bumping the version in SKILL.md, update the portable manifest version in `plugin.json` and run:

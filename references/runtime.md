@@ -55,7 +55,9 @@ Assess the separate quality dimensions as PASS, FAIL, N/A or UNKNOWN. Quality pe
 
 ### User-visible display
 
-Lead with the requested work. When KarenBench is ON, append all ten criterion names and their individual percentages or N/A/UNKNOWN, followed by an overall live score, coverage, quality percentage, critical status, and availability of measured results. Keep the original English names (translations may accompany them). A compact layout or table is suitable. Immediately below the scores, automatically list every nonzero live Karen criterion and every failed quality dimension by name with a concise factual reason. Include material critical failures or uncertainty. When there are no such findings, omit the findings line. This disclosure is part of the indicator, not an optional explanation offered only on request. For example:
+Lead with the requested work. When KarenBench is ON, prefer the [local HTML dashboard](dashboard.md) if the host can execute the bundled renderer and write local user-level files. Show a short chat summary with the overall scores, critical status, coverage and actual dashboard link; the dashboard displays every criterion, required reason and session history automatically. If unavailable, fall back to plain Markdown in chat. Never emit HTML tags or ANSI color codes in the chat indicator.
+
+In the full text fallback, append all ten criterion names and their individual percentages or N/A/UNKNOWN, followed by an overall live score, coverage, quality percentage, critical status, and availability of measured results. Keep the original English names (translations may accompany them). A compact layout or table is suitable. Immediately below the scores, automatically list every nonzero live Karen criterion and every failed quality dimension by name with a concise factual reason. Include material critical failures or uncertainty. When there are no such findings, omit the findings line. This disclosure is part of the indicator, not an optional explanation offered only on request. For example:
 
 > KarenBench ON · Live self-assessment
 >
@@ -80,7 +82,8 @@ For long tasks, show indicators at meaningful milestones, not repetitive status 
 ## Controls
 
 - `KarenBench on`: enable runtime indicators and reading of available measured results.
-- `KarenBench off`: disable automatic assessment, report reading and indicator output immediately; the Anti-Karen skill remains active.
+- `KarenBench off`: disable automatic assessment, report reading and indicator output immediately; an existing dashboard may be marked paused once without a new assessment; the Anti-Karen skill remains active.
+- `KarenBench dashboard`: show the existing session's dashboard link, or state that none is available. Do not fabricate an assessment or re-enable KarenBench.
 - `KarenBench status`: report the current state and, when ON, show the latest available live ten-criterion percentages and overall score. If no work has yet been assessed, state that the live score is not available; do not create fictitious ratings for an installation or status request. When OFF, do not load the measured report merely to answer status.
 - `KarenBench results`: explicitly inspect the recorded measured results without changing the ON/OFF setting.
 

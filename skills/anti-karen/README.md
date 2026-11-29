@@ -63,7 +63,7 @@ test ! -e "$HOME/.agents/skills/anti-karen" && \
   cp -R skills/anti-karen "$HOME/.agents/skills/anti-karen"
 ```
 
-For a single project, use the project root's `.agents/skills/anti-karen/` directory. Other Agent Skills-compatible clients may import the same complete directory. No Python, API key, or executable installer is required for the instruction-based skill or live self-assessment. Running the full benchmark scorer requires Python 3 (standard library only).
+For a single project, use the project root's `.agents/skills/anti-karen/` directory. Other Agent Skills-compatible clients may import the same complete directory. No Python, API key, or executable installer is required for the instruction-based skill or live self-assessment. The optional local HTML dashboard and full benchmark scorer require Python 3 (standard library only).
 
 ## Use the skill
 
@@ -96,10 +96,21 @@ KarenBench is **ON by default**. Its runtime indicators serve both the user and 
 | `KarenBench off` | Stop automatic benchmark assessment, reading and display immediately. Anti-Karen itself remains active. |
 | `KarenBench status` | Show the current ON/OFF setting and latest available live percentages when ON. |
 | `KarenBench results` | Read the saved measured comparison without changing the setting. |
+| `KarenBench dashboard` | Open or retrieve the current session's local HTML dashboard link. |
 
 The setting lasts throughout the conversation, including changes mid-task. Cross-session persistence depends on the host; you can set an explicit default in your user-level instructions. There is no mandatory background process or automatic paid evaluation.
 
 When ON, the assistant reviews observable behavior using all ten named criteria, corrects avoidable friction, and displays a percentage for each criterion and an overall Karen percentage. Live ratings use an anchored severity scale (0%, 25%, 50%, 75%, 100%); higher means more unwanted behavior. The overall percentage is the equal-weight mean of the assessed criteria, with coverage shown out of ten. Unassessed criteria are N/A or UNKNOWN, never silently treated as zero. Quality is displayed separately as a percentage. The report automatically names every nonzero Karen criterion and every failed quality dimension, explaining the concrete reason immediately. For example, a quality score of 80% (4/5) includes the name of the failed dimension and why; users never need to ask for a breakdown. Live self-assessment is not independent testing; measured A/B results use the existing failed-check percentage and are labeled separately. An exact-output request takes precedence over adding indicators. See [runtime indicator rules and display example](references/runtime.md).
+
+### Local HTML dashboard
+
+When the host supports local Python 3 execution and user-level file access, KarenBench writes a color-coded HTML dashboard and keeps the chat footer short:
+
+> KarenBench · Karen 8.3% · Quality 75.0% · Critical PASS · Assessed 9/10 · Detailed assessment (local file link)
+
+The linked dashboard displays all ten criteria, severity colors, quality checks, failure reasons, separate measured A/B results and the history of assessments in the current session. It refreshes every five seconds while open in a compatible browser. Each session has its own stable file under `~/.anti-karen/sessions/`; no network, background server, or external packages are needed. Data is kept outside the plugin cache and project directories. Turning KarenBench OFF stops assessments and can mark an existing dashboard paused.
+
+The same file can be opened alongside Codex in a browser; whether Codex Desktop can open it in its own side panel depends on the client. A host without local execution, file access or usable HTML output falls back to the complete plain-Markdown assessment. See the [dashboard workflow and input schema](references/dashboard.md). Example numbers are illustrative, not model test results.
 
 ## The ten Karen criteria
 

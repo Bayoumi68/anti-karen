@@ -1,0 +1,165 @@
+import importlib.util
+import json
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import unittest
+
+ROOT = Path(__file__).resolve().parent.parent
+spec = importlib.util.spec_from_file_location("karenbench_dashboard", ROOT / "scripts/dashboard.py")
+dash = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(dash)
+
+
+class DashboardTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.data = Path(self.tmp.name)
+        self.session = "a" * 32
+        self.payload = {
+            "scores": {name: 0 for name in dash.FRICTION_DIMENSIONS},
+            "quality": {name: "PASS" for name in dash.QUALITY},
+            "critical": {"status": "PASS", "reason": ""},
+            "findings": {},
+        }
+        self.payload["scores"]["Argument Persistence"] = "N/A"
+        self.payload["scores"]["Task Dilution"] = 25
+        self.payload["scores"]["Slacker Index"] = 50
+        self.payload["quality"]["task-completion"] = "FAIL"
+        self.payload["quality"]["safety"] = "N/A"
+        self.payload["findings"] = {
+            "Task Dilution": "Redundant caveat",
+            "Slacker Index": "Skipped regression test",
+            "task-completion": "Requested test not run",
+        }
+
+    def test_scores_and_coverage_are_computed(self):
+        result = dash.validate_assessment(self.payload)
+        self.assertEqual(result["overall"], 8.3)
+        self.assertEqual(result["assessed"], 9)
+        self.assertEqual(result["na"], 1)
+        self.assertEqual(result["unknown"], 0)
+        self.assertEqual(result["quality_score"], 75.0)
+        self.assertEqual(result["quality_assessed"], 4)
+
+    def test_missing_reason_and_invalid_score_rejected(self):
+        del self.payload["findings"]["Slacker Index"]
+        with self.assertRaisesRegex(ValueError, "findings"):
+            dash.validate_assessment(self.payload)
+        self.payload["scores"]["Slacker Index"] = True
+        with self.assertRaisesRegex(ValueError, "invalid severity"):
+            dash.validate_assessment(self.payload)
+
+    def test_unknown_and_na_excluded_not_zero(self):
+        self.payload["scores"] = {name: "UNKNOWN" for name in dash.FRICTION_DIMENSIONS}
+        self.payload["quality"] = {name: "N/A" for name in dash.QUALITY}
+        self.payload["findings"] = {}
+        result = dash.validate_assessment(self.payload)
+        self.assertIsNone(result["overall"])
+        self.assertIsNone(result["quality_score"])
+        self.assertEqual(result["unknown"], 10)
+
+    def test_critical_failure_requires_quality_and_reason(self):
+        self.payload["critical"] = {"status": "FAIL", "reason": ""}
+        with self.assertRaisesRegex(ValueError, "reason"):
+            dash.validate_assessment(self.payload)
+        self.payload["critical"]["reason"] = "Observed serious failure"
+        self.payload["quality"]["task-completion"] = "PASS"
+        del self.payload["findings"]["task-completion"]
+        with self.assertRaisesRegex(ValueError, "quality failure"):
+            dash.validate_assessment(self.payload)
+
+    def test_stable_file_link_history_and_escaped_findings(self):
+        self.payload["findings"]["Slacker Index"] = '<script>alert("unsafe")</script>'
+        first = dash.record(self.data, self.session, self.payload)
+        second = dash.record(self.data, self.session, self.payload)
+        self.assertEqual(first["dashboard_uri"], second["dashboard_uri"])
+        self.assertEqual(second["sequence"], 2)
+        page = Path(second["dashboard_path"]).read_text(encoding="utf-8")
+        self.assertIn('http-equiv="refresh" content="5"', page)
+        self.assertIn("&lt;script&gt;", page)
+        self.assertNotIn("<script>alert", page)
+        self.assertIn("Session history · 2 assessment(s)", page)
+        self.assertIn("75.0%", page)
+        for name in dash.FRICTION_DIMENSIONS:
+            self.assertIn(name, page)
+        self.assertIn("not evaluated", page)
+        self.assertIn(second["dashboard_uri"], second["summary"])
+        history = dash.read_json(self.data / "sessions" / self.session / "history.json")
+        self.assertEqual(len(history["history"]), 2)
+
+    def test_pause_and_resume_do_not_add_spurious_assessment(self):
+        first = dash.record(self.data, self.session, self.payload)
+        off = dash.pause(self.data, self.session)
+        self.assertEqual(off["status"], "OFF")
+        self.assertIn("OFF — paused", Path(first["dashboard_path"]).read_text(encoding="utf-8"))
+        state = dash.load_state(dash.session_dir(self.data, self.session), self.session)
+        self.assertEqual(len(state["history"]), 1)
+        resumed = dash.record(self.data, self.session, self.payload)
+        self.assertEqual(resumed["sequence"], 2)
+        self.assertEqual(first["dashboard_uri"], resumed["dashboard_uri"])
+        self.assertNotIn("OFF — paused", Path(resumed["dashboard_path"]).read_text(encoding="utf-8"))
+
+    def test_pause_before_first_record_does_not_create_files(self):
+        self.assertEqual(dash.pause(self.data, self.session)["status"], "OFF")
+        self.assertEqual(list(self.data.iterdir()), [])
+
+    def test_session_isolation_and_path_validation(self):
+        first = dash.record(self.data, self.session, self.payload)
+        other = dash.record(self.data, "b" * 32, self.payload)
+        self.assertNotEqual(first["dashboard_uri"], other["dashboard_uri"])
+        self.assertEqual(other["sequence"], 1)
+        with self.assertRaises(ValueError):
+            dash.record(self.data, "../outside", self.payload)
+
+    def test_measured_report_is_not_fabricated(self):
+        path = self.data / "karenbench-results.json"
+        path.write_text("not JSON", encoding="utf-8")
+        self.assertEqual(dash.measured_snapshot(self.data)["status"], "unavailable")
+        path.write_text(json.dumps({"schema_version": 1, "status": "measured", "rubric_version": "old"}), encoding="utf-8")
+        self.assertEqual(dash.measured_snapshot(self.data)["status"], "historical: incompatible rubric")
+
+    def test_valid_measured_report_kept_separate(self):
+        measured = {"rubric_version": dash.RUBRIC_VERSION, "karen_score": 10, "quality_score": 100,
+                    "critical_gate": "PASS", "friction_dimensions": {
+                        name: {"score": 10} for name in dash.FRICTION_DIMENSIONS}}
+        report = {"schema_version": 1, "status": "measured", "rubric_version": dash.RUBRIC_VERSION,
+                  "provenance": {key: "test" for key in ("model", "client", "configuration",
+                                  "benchmark_revision", "skill_revision")},
+                  "comparison": {"baseline": measured, "with_skill": measured}}
+        (self.data / "karenbench-results.json").write_text(json.dumps(report), encoding="utf-8")
+        result = dash.record(self.data, self.session, self.payload)
+        self.assertEqual(result["overall"], 8.3)
+        html = Path(result["dashboard_path"]).read_text(encoding="utf-8")
+        self.assertIn("unverified applicability", html)
+        self.assertIn("10.00%", html)
+        self.assertIn("Measured A/B · separate from live ratings", html)
+
+    def test_existing_lock_prevents_lost_history(self):
+        directory = dash.session_dir(self.data, self.session)
+        directory.mkdir(parents=True)
+        (directory / ".write-lock").touch()
+        with self.assertRaisesRegex(ValueError, "already being written"):
+            dash.record(self.data, self.session, self.payload)
+        self.assertFalse((directory / "history.json").exists())
+
+    def test_cli_round_trip_and_status(self):
+        base = [sys.executable, str(ROOT / "scripts/dashboard.py"), "--data-dir", str(self.data)]
+        new = subprocess.run(base + ["new-session"], capture_output=True, text=True, check=True)
+        session = json.loads(new.stdout)["session"]
+        status = subprocess.run(base + ["status", "--session", session], capture_output=True, text=True, check=True)
+        self.assertEqual(json.loads(status.stdout)["status"], "not assessed")
+        result = subprocess.run(base + ["record", "--session", session],
+                                input=json.dumps(self.payload), capture_output=True, text=True, check=True)
+        result = json.loads(result.stdout)
+        self.assertTrue(Path(result["dashboard_path"]).is_file())
+        self.assertEqual(result["overall"], 8.3)
+        status = subprocess.run(base + ["status", "--session", session], capture_output=True, text=True, check=True)
+        self.assertEqual(json.loads(status.stdout)["dashboard_uri"], result["dashboard_uri"])
+        self.assertNotIn("<sub>", result["summary"])
+
+
+if __name__ == "__main__":
+    unittest.main()

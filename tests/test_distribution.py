@@ -19,7 +19,8 @@ class DistributionTests(unittest.TestCase):
     def test_one_discoverable_skill_in_plugin_bundle(self):
         self.assertEqual(list((ROOT / "skills").rglob("SKILL.md")), [BUNDLE / "SKILL.md"])
         for filename in ("LICENSE", "references/runtime.md", "evals/bench.py",
-                         "evals/cases.json", "evals/README.md", "tests/test_bench.py"):
+                         "evals/cases.json", "evals/README.md", "tests/test_bench.py",
+                         "references/dashboard.md", "scripts/dashboard.py", "tests/test_dashboard.py"):
             self.assertTrue((BUNDLE / filename).is_file(), filename)
 
     def test_marketplace_resolves_to_portable_plugin(self):
