@@ -59,7 +59,7 @@ Copy-Item -LiteralPath './skills/anti-karen' -Destination $target -Recurse
 
 ```bash
 mkdir -p "$HOME/.agents/skills"
-test ! -e "$HOME/.agents/skills/anti-karen" && \\
+test ! -e "$HOME/.agents/skills/anti-karen" && \
   cp -R skills/anti-karen "$HOME/.agents/skills/anti-karen"
 ```
 
