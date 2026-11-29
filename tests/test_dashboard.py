@@ -6,6 +6,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import zipfile
 
 ROOT = Path(__file__).resolve().parent.parent
 spec = importlib.util.spec_from_file_location("karenbench_dashboard", ROOT / "scripts/dashboard.py")
@@ -352,6 +353,79 @@ class DashboardTests(unittest.TestCase):
         result = json.loads(run.stdout)
         self.assertTrue(Path(result["dashboard_path"]).is_file())
         self.assertIn("اختبار غير منفذ", Path(result["dashboard_path"]).read_text(encoding="utf-8"))
+
+    def test_cloud_export_is_standalone_and_does_not_change_session(self):
+        recorded = dash.record(self.data, self.session, self.payload)
+        directory = dash.session_dir(self.data, self.session)
+        before = (directory / "history.json").read_bytes()
+        live = Path(recorded["dashboard_path"]).read_text(encoding="utf-8")
+        output = self.data / "artifacts"
+        output.mkdir()
+        result = dash.export_snapshot(self.data, self.session, output)
+        html = Path(result["html_path"])
+        archive_path = Path(result["zip_path"])
+        self.assertEqual(html.parent, output.resolve())
+        self.assertIn("Self-assessment snapshot", html.read_text(encoding="utf-8"))
+        self.assertNotIn('http-equiv="refresh"', html.read_text(encoding="utf-8"))
+        self.assertIn('http-equiv="refresh"', live)
+        self.assertIn("Slacker Index", html.read_text(encoding="utf-8"))
+        with zipfile.ZipFile(archive_path) as archive:
+            self.assertEqual(archive.namelist(), [html.name])
+            self.assertEqual(archive.read(html.name), html.read_bytes())
+        self.assertEqual(before, (directory / "history.json").read_bytes())
+        self.assertNotIn("dashboard_uri", result)
+        self.assertIn("client delivery unverified", result["status"])
+        dash.record(self.data, self.session, self.payload)
+        second = dash.export_snapshot(self.data, self.session, output, "zip")
+        self.assertNotEqual(second["zip_path"], result["zip_path"])
+        self.assertNotIn("html_path", second)
+
+    def test_cloud_export_editor_path_is_read_only_and_verified(self):
+        output = self.data / "artifacts"
+        output.mkdir()
+        dash.record(self.data, self.session, self.payload)
+        plan = dash.prepare_export(self.data, self.session, output)
+        self.assertEqual(list(output.iterdir()), [])
+        path = Path(plan["html_path"])
+        with self.assertRaises(ValueError):
+            dash.verify_export(path, plan["expected_html_sha256"])
+        self.apply_visible_patch(plan["patch"])
+        result = dash.verify_export(path, plan["expected_html_sha256"])
+        self.assertEqual(result["html_path"], str(path.resolve()))
+        path.write_text("changed", encoding="utf-8")
+        with self.assertRaises(ValueError):
+            dash.verify_export(path, plan["expected_html_sha256"])
+
+    def test_cloud_export_requires_existing_assessment_and_output_directory(self):
+        with self.assertRaisesRegex(ValueError, "no assessment"):
+            dash.export_snapshot(self.data, self.session, self.data)
+        dash.record(self.data, self.session, self.payload)
+        missing = self.data / "missing"
+        with self.assertRaisesRegex(ValueError, "existing host-approved"):
+            dash.export_snapshot(self.data, self.session, missing)
+        self.assertFalse(missing.exists())
+
+    def test_cloud_export_cli_and_pause_state(self):
+        dash.record(self.data, self.session, self.payload)
+        dash.pause(self.data, self.session)
+        output = self.data / "artifacts"
+        output.mkdir()
+        cmd = [sys.executable, str(ROOT / "scripts/dashboard.py"), "--data-dir",
+               str(self.data), "export", "--session", self.session,
+               "--output-dir", str(output), "--format", "html"]
+        completed = subprocess.run(cmd, capture_output=True, text=True, check=True)
+        result = json.loads(completed.stdout)
+        self.assertNotIn("zip_path", result)
+        self.assertIn("OFF", Path(result["html_path"]).read_text(encoding="utf-8"))
+        self.assertEqual(result["sequence"], 1)
+
+    def test_chatgpt_prefers_native_file_preview(self):
+        skill = (ROOT / "SKILL.md").read_text(encoding="utf-8")
+        docs = (ROOT / "references/dashboard.md").read_text(encoding="utf-8")
+        self.assertIn("native in-conversation file preview", skill)
+        self.assertIn("native in-conversation file preview", docs)
+        self.assertIn("ZIP only as a fallback", docs)
+        self.assertIn("do not claim the skill can force the side panel", docs)
 
     def test_editor_workflow_preserves_user_rules(self):
         skill = (ROOT / "SKILL.md").read_text(encoding="utf-8")

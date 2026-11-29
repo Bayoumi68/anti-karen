@@ -13,6 +13,7 @@ import re
 import sys
 import tempfile
 import uuid
+import zipfile
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.dont_write_bytecode = True  # read-only preparation must not create __pycache__
@@ -249,7 +250,7 @@ CSS = """
 """
 
 
-def render_page(state):
+def render_page(state, *, snapshot=False):
     records = state["history"]
     if not records:
         raise ValueError("no assessment to render")
@@ -272,14 +273,19 @@ def render_page(state):
     critical_note = f'<p>{escape(critical["reason"])}</p>' if critical["reason"] else ""
     quality_color = "muted" if latest["quality_score"] is None else (
         "good" if latest["quality_score"] == 100 else "mild" if latest["quality_score"] >= 75 else "bad")
+    refresh = '' if snapshot else '<meta http-equiv="refresh" content="5">'
+    label = "Self-assessment snapshot" if snapshot else "Live self-assessment"
+    update_note = ("Downloaded snapshot; scores reflect the last recorded assessment. "
+                   "Request the latest export for new results." if snapshot else
+                   "Page refreshes every 5 seconds. Scores change only when the assistant records a new assessment.")
     return f"""<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta http-equiv="refresh" content="5"><meta name="referrer" content="no-referrer">
+{refresh}<meta name="referrer" content="no-referrer">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
 <title>KarenBench · Session dashboard</title><style>{CSS}</style></head>
 <body><main>
-<header class="top"><div><h1>KarenBench</h1><p class="muted-text">Live self-assessment · Session {escape(state['session'][:8])}</p></div>{badge(mode, 'muted' if state['paused'] else 'good')}</header>
-<p class="muted-text">Last recorded: {escape(latest['recorded_at'])} UTC · Assessment #{latest['sequence']} · Page refreshes every 5 seconds. Scores change only when the assistant records a new assessment.</p>
+<header class="top"><div><h1>KarenBench</h1><p class="muted-text">{label} · Session {escape(state['session'][:8])}</p></div>{badge(mode, 'muted' if state['paused'] else 'good')}</header>
+<p class="muted-text">Last recorded: {escape(latest['recorded_at'])} UTC · Assessment #{latest['sequence']} · {update_note}</p>
 <div class="cards">
 <div class="card"><div class="label">Overall Karen</div><div class="number">{badge(pct(overall), severity_class(overall))}</div><p class="label">Lower is better</p></div>
 <div class="card"><div class="label">Slacker Index</div><div class="number">{badge(score_label(latest['scores']['Slacker Index']), severity_class(latest['scores']['Slacker Index']))}</div></div>
@@ -428,6 +434,74 @@ def verify_edit(data_dir, session, history_sha, dashboard_sha):
     return summary(directory, state)
 
 
+def export_snapshot_content(data_dir, session, output_dir):
+    """Read a committed session and render a portable, non-refreshing snapshot."""
+    directory = session_dir(data_dir, session)
+    if (directory / ".write-lock").exists():
+        raise ValueError("dashboard session is already being written; retry after the other writer finishes")
+    state = load_state(directory, session)
+    if not state["history"]:
+        raise ValueError("no assessment to export; do not invent an assessment")
+    output_dir = output_dir.expanduser().resolve()
+    if not output_dir.is_dir():
+        raise ValueError("output directory must be an existing host-approved artifact directory")
+    sequence = state["history"][-1]["sequence"]
+    if type(sequence) is not int or sequence < 1:
+        raise ValueError("invalid assessment sequence")
+    mode = "paused" if state["paused"] else "active"
+    name = f"karenbench-{session}-{sequence}-{mode}.html"
+    return output_dir / name, render_page(state, snapshot=True) + "\n", sequence
+
+
+def verify_export(path, expected):
+    """Verify the exported HTML bytes, not whether the host can display them."""
+    if not re.fullmatch(r"[0-9a-f]{64}", expected):
+        raise ValueError("invalid expected SHA-256")
+    if not path.is_file() or text_sha256(path.read_text(encoding="utf-8-sig")) != expected:
+        raise ValueError("exported HTML is missing or does not match the prepared content")
+    return {"status": "snapshot verified; client delivery unverified",
+            "html_path": str(path.resolve()), "html_sha256": expected}
+
+
+def prepare_export(data_dir, session, output_dir):
+    """Read-only export preparation for hosts requiring an authorized visible editor."""
+    path, content, sequence = export_snapshot_content(data_dir, session, output_dir)
+    hunks = edit_hunks(path, content)
+    return {"status": "prepared; not written", "session": session, "sequence": sequence,
+            "html_path": str(path), "expected_html_sha256": text_sha256(content),
+            "patch": "\n".join(["*** Begin Patch", *hunks, "*** End Patch"]) if hunks else None}
+
+
+def export_snapshot(data_dir, session, output_dir, output_format="both"):
+    """Write and verify a self-contained HTML artifact and/or a ZIP containing only that HTML."""
+    path, content, sequence = export_snapshot_content(data_dir, session, output_dir)
+    result = {"status": "snapshot verified; client delivery unverified",
+              "session": session, "sequence": sequence}
+    if output_format not in ("html", "zip", "both"):
+        raise ValueError("unsupported export format")
+    if output_format in ("html", "both"):
+        atomic_write(path, content)
+        result.update(verify_export(path, text_sha256(content)))
+    if output_format in ("zip", "both"):
+        archive_path = path.with_suffix(".zip")
+        temp = None
+        try:
+            with tempfile.NamedTemporaryFile(dir=path.parent, prefix=".karenbench-", delete=False) as stream:
+                temp = Path(stream.name)
+            with zipfile.ZipFile(temp, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+                archive.writestr(path.name, content.encode("utf-8"))
+            with zipfile.ZipFile(temp, "r") as archive:
+                if (archive.namelist() != [path.name] or archive.testzip() is not None or
+                        archive.read(path.name) != content.encode("utf-8")):
+                    raise ValueError("ZIP export verification failed")
+            temp.replace(archive_path)
+        finally:
+            if temp is not None:
+                temp.unlink(missing_ok=True)
+        result["zip_path"] = str(archive_path.resolve())
+    return result
+
+
 def pause(data_dir, session):
     directory = session_dir(data_dir, session)
     if not directory.is_dir():
@@ -470,6 +544,16 @@ def main():
                          help="only use if assistant has verified the measured report's matching provenance")
     for command in ("status", "pause", "prepare-pause", "prepare-repair"):
         commands.add_parser(command).add_argument("--session", required=True)
+    for command in ("export", "prepare-export"):
+        exp = commands.add_parser(command)
+        exp.add_argument("--session", required=True)
+        exp.add_argument("--output-dir", type=Path, required=True,
+                         help="existing host-approved artifact output directory")
+        if command == "export":
+            exp.add_argument("--format", choices=("html", "zip", "both"), default="both")
+    exp_verify = commands.add_parser("verify-export")
+    exp_verify.add_argument("--path", type=Path, required=True)
+    exp_verify.add_argument("--sha256", required=True)
     verify = commands.add_parser("verify")
     verify.add_argument("--session", required=True)
     verify.add_argument("--history-sha256", required=True)
@@ -491,6 +575,12 @@ def main():
             result = prepare_edit(args.data_dir, args.session, action=args.command.removeprefix("prepare-"))
         elif args.command == "verify":
             result = verify_edit(args.data_dir, args.session, args.history_sha256, args.dashboard_sha256)
+        elif args.command == "export":
+            result = export_snapshot(args.data_dir, args.session, args.output_dir, args.format)
+        elif args.command == "prepare-export":
+            result = prepare_export(args.data_dir, args.session, args.output_dir)
+        elif args.command == "verify-export":
+            result = verify_export(args.path, args.sha256)
         elif args.command == "pause":
             result = pause(args.data_dir, args.session)
         else:
