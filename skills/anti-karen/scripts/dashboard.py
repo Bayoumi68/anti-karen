@@ -3,6 +3,8 @@
 import argparse
 from contextlib import contextmanager
 from datetime import datetime, timezone
+from difflib import SequenceMatcher
+import hashlib
 from html import escape
 import json
 import math
@@ -13,6 +15,7 @@ import tempfile
 import uuid
 
 ROOT = Path(__file__).resolve().parent.parent
+sys.dont_write_bytecode = True  # read-only preparation must not create __pycache__
 sys.path.insert(0, str(ROOT))
 from evals.bench import FRICTION_DIMENSIONS, RUBRIC_VERSION
 
@@ -292,10 +295,16 @@ def render_page(state):
 </main></body></html>"""
 
 
+def generated_files(directory, state):
+    return {
+        directory / "history.json": json.dumps(state, indent=2, ensure_ascii=False) + "\n",
+        directory / "dashboard.html": render_page(state) + "\n",
+    }
+
+
 def save_state(directory, state):
-    html = render_page(state)
-    atomic_write(directory / "history.json", json.dumps(state, indent=2, ensure_ascii=False) + "\n")
-    atomic_write(directory / "dashboard.html", html)
+    for path, content in generated_files(directory, state).items():
+        atomic_write(path, content)
 
 
 def summary(directory, state):
@@ -316,19 +325,107 @@ def summary(directory, state):
                         f"[Detailed assessment]({uri})")}
 
 
+def append_assessment(data_dir, state, assessment, applicable=False):
+    assessment["sequence"] = len(state["history"]) + 1
+    assessment["recorded_at"] = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
+    assessment["measured"] = measured_snapshot(data_dir, applicable)
+    state["history"].append(assessment)
+    state["paused"] = False
+
+
 def record(data_dir, session, payload, applicable=False):
     assessment = validate_assessment(payload)
     directory = session_dir(data_dir, session)
     directory.mkdir(parents=True, exist_ok=True)
     with session_lock(directory):
         state = load_state(directory, session)
-        assessment["sequence"] = len(state["history"]) + 1
-        assessment["recorded_at"] = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
-        assessment["measured"] = measured_snapshot(data_dir, applicable)
-        state["history"].append(assessment)
-        state["paused"] = False
+        append_assessment(data_dir, state, assessment, applicable)
         save_state(directory, state)
         return summary(directory, state)
+
+
+def normalized_text(content):
+    """Allow editor newline conventions and an optional final newline."""
+    return content.replace("\r\n", "\n").replace("\r", "\n").rstrip("\n") + "\n"
+
+
+def text_sha256(content):
+    return hashlib.sha256(normalized_text(content).encode("utf-8")).hexdigest()
+
+
+def edit_hunks(path, content):
+    """Build a Codex apply_patch-compatible change, without writing files."""
+    try:
+        previous = path.read_text(encoding="utf-8-sig")
+    except FileNotFoundError:
+        return [f"*** Add File: {path.resolve().as_posix()}",
+                *("+" + line for line in normalized_text(content).split("\n")[:-1])]
+    old = normalized_text(previous).split("\n")[:-1]
+    new = normalized_text(content).split("\n")[:-1]
+    if old == new:
+        return []
+    lines = [f"*** Update File: {path.resolve().as_posix()}"]
+    for group in SequenceMatcher(None, old, new, autojunk=False).get_grouped_opcodes(6):
+        lines.append("@@")
+        for tag, a, b, c, d in group:
+            if tag == "equal":
+                lines.extend(" " + line for line in old[a:b])
+            if tag in ("replace", "delete"):
+                lines.extend("-" + line for line in old[a:b])
+            if tag in ("replace", "insert"):
+                lines.extend("+" + line for line in new[c:d])
+        if group[-1][2] == len(old):
+            lines.append("*** End of File")
+    return lines
+
+
+def prepare_edit(data_dir, session, payload=None, applicable=False, *, action="record"):
+    """Read-only generation. The host's authorized visible editor owns all writes."""
+    directory = session_dir(data_dir, session)
+    if (directory / ".write-lock").exists():
+        raise ValueError("dashboard session is already being written; retry after the other writer finishes")
+    state = load_state(directory, session)
+    if action == "record":
+        assessment = validate_assessment(payload)
+        append_assessment(data_dir, state, assessment, applicable)
+    elif action == "pause":
+        if not state["history"]:
+            return {"status": "OFF", "session": session, "patch": None}
+        state["paused"] = True
+    elif action == "repair":
+        if not state["history"]:
+            raise ValueError("no existing history to repair; do not invent an assessment")
+    else:
+        raise ValueError("unsupported editor action")
+    files = generated_files(directory, state)
+    hunks = []
+    for path, content in files.items():
+        hunks.extend(edit_hunks(path, content))
+    return {
+        "status": "prepared; not written",
+        "session": session,
+        "sequence": state["history"][-1]["sequence"],
+        "patch": "\n".join(["*** Begin Patch", *hunks, "*** End Patch"]) if hunks else None,
+        "expected_history_sha256": text_sha256(files[directory / "history.json"]),
+        "expected_dashboard_sha256": text_sha256(files[directory / "dashboard.html"]),
+    }
+
+
+def verify_edit(data_dir, session, history_sha, dashboard_sha):
+    """Verify the visible editor's actual output before returning a real link."""
+    directory = session_dir(data_dir, session)
+    for name, expected in (("history.json", history_sha), ("dashboard.html", dashboard_sha)):
+        if not re.fullmatch(r"[0-9a-f]{64}", expected):
+            raise ValueError(f"{name}: invalid expected SHA-256")
+        path = directory / name
+        if not path.is_file():
+            raise ValueError(f"{name}: visible editor has not created the required file")
+        if text_sha256(path.read_text(encoding="utf-8-sig")) != expected:
+            raise ValueError(f"{name}: visible editor output does not match the prepared content")
+    state = load_state(directory, session)
+    if not state["history"]:
+        raise ValueError("no assessment in verified history")
+    return summary(directory, state)
 
 
 def pause(data_dir, session):
@@ -365,25 +462,35 @@ def main():
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("new-session")
     commands.add_parser("probe")
-    rec = commands.add_parser("record")
-    rec.add_argument("--session", help="existing session ID; omit to create one on the first record")
-    rec.add_argument("--input", type=Path, help="read assessment JSON from this file instead of stdin")
-    rec.add_argument("--measured-applicable", action="store_true",
-                     help="only use if assistant has verified the measured report's matching provenance")
-    for command in ("status", "pause"):
+    for command in ("record", "prepare"):
+        rec = commands.add_parser(command)
+        rec.add_argument("--session", help="existing session ID; omit for the first assessment")
+        rec.add_argument("--input", type=Path, help="read assessment JSON from this file instead of stdin")
+        rec.add_argument("--measured-applicable", action="store_true",
+                         help="only use if assistant has verified the measured report's matching provenance")
+    for command in ("status", "pause", "prepare-pause", "prepare-repair"):
         commands.add_parser(command).add_argument("--session", required=True)
+    verify = commands.add_parser("verify")
+    verify.add_argument("--session", required=True)
+    verify.add_argument("--history-sha256", required=True)
+    verify.add_argument("--dashboard-sha256", required=True)
     args = parser.parse_args()
     try:
         if args.command == "new-session":
             result = {"session": uuid.uuid4().hex}
         elif args.command == "probe":
             result = probe(args.data_dir)
-        elif args.command == "record":
+        elif args.command in ("record", "prepare"):
             # Parse bytes so piped UTF-8 (including BOM) does not depend on the
             # active Windows console code page. Output JSON uses ASCII escapes.
             data = read_json(args.input) if args.input else json.loads(sys.stdin.buffer.read())
             session = args.session if args.session is not None else uuid.uuid4().hex
-            result = record(args.data_dir, session, data, args.measured_applicable)
+            method = record if args.command == "record" else prepare_edit
+            result = method(args.data_dir, session, data, args.measured_applicable)
+        elif args.command in ("prepare-pause", "prepare-repair"):
+            result = prepare_edit(args.data_dir, args.session, action=args.command.removeprefix("prepare-"))
+        elif args.command == "verify":
+            result = verify_edit(args.data_dir, args.session, args.history_sha256, args.dashboard_sha256)
         elif args.command == "pause":
             result = pause(args.data_dir, args.session)
         else:

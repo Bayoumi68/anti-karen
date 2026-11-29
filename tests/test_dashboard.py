@@ -225,5 +225,143 @@ class DashboardTests(unittest.TestCase):
         self.assertIn("normal approval mechanism", docs)
 
 
+    def apply_visible_patch(self, patch):
+        """Test adapter: emulate an editor applying the generated native patch."""
+        if patch is None:
+            return
+        lines = patch.split("\n")
+        self.assertEqual(lines[0], "*** Begin Patch")
+        self.assertEqual(lines[-1], "*** End Patch")
+        i = 1
+        while i < len(lines) - 1:
+            header = lines[i]
+            i += 1
+            if header.startswith("*** Add File: "):
+                path = Path(header.removeprefix("*** Add File: "))
+                content = []
+                while i < len(lines) - 1 and lines[i].startswith("+"):
+                    content.append(lines[i][1:])
+                    i += 1
+                self.assertFalse(path.exists())
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text("\n".join(content) + "\n", encoding="utf-8")
+                continue
+            self.assertTrue(header.startswith("*** Update File: "), header)
+            path = Path(header.removeprefix("*** Update File: "))
+            old = dash.normalized_text(path.read_text(encoding="utf-8-sig")).split("\n")[:-1]
+            result = []
+            cursor = 0
+            while i < len(lines) - 1 and lines[i] == "@@":
+                i += 1
+                before, after = [], []
+                while i < len(lines) - 1 and lines[i][:1] in (" ", "+", "-"):
+                    prefix, value = lines[i][0], lines[i][1:]
+                    if prefix in (" ", "-"):
+                        before.append(value)
+                    if prefix in (" ", "+"):
+                        after.append(value)
+                    i += 1
+                eof = lines[i] == "*** End of File"
+                if eof:
+                    i += 1
+                matches = [start for start in range(cursor, len(old) - len(before) + 1)
+                           if old[start:start + len(before)] == before and
+                           (not eof or start + len(before) == len(old))]
+                self.assertTrue(matches, "generated hunk has no matching context")
+                start = matches[0]
+                result.extend(old[cursor:start])
+                result.extend(after)
+                cursor = start + len(before)
+            result.extend(old[cursor:])
+            path.write_text("\n".join(result) + "\n", encoding="utf-8")
+
+    def verify_plan(self, plan):
+        return dash.verify_edit(self.data, plan["session"], plan["expected_history_sha256"],
+                                plan["expected_dashboard_sha256"])
+
+    def test_prepare_is_read_only_and_requires_verified_visible_edits(self):
+        plan = dash.prepare_edit(self.data, self.session, self.payload)
+        self.assertEqual(plan["status"], "prepared; not written")
+        self.assertNotIn("dashboard_uri", plan)
+        self.assertEqual(list(self.data.iterdir()), [])
+        self.assertIn("*** Add File:", plan["patch"])
+        with self.assertRaisesRegex(ValueError, "has not created"):
+            self.verify_plan(plan)
+        self.apply_visible_patch(plan["patch"])
+        result = self.verify_plan(plan)
+        self.assertEqual(result["sequence"], 1)
+        self.assertTrue(Path(result["dashboard_path"]).is_file())
+        self.assertIn("8.3%", result["summary"])
+
+    def test_editor_path_reuses_session_and_preserves_history(self):
+        plan = dash.prepare_edit(self.data, self.session, self.payload)
+        self.apply_visible_patch(plan["patch"])
+        first = self.verify_plan(plan)
+        directory = dash.session_dir(self.data, self.session)
+        old_files = {p.name: p.read_bytes() for p in directory.iterdir()}
+        self.payload["findings"]["Slacker Index"] = "لم ينفذ الاختبار"
+        plan = dash.prepare_edit(self.data, self.session, self.payload)
+        self.assertEqual(old_files, {p.name: p.read_bytes() for p in directory.iterdir()})
+        self.assertIn("*** Update File:", plan["patch"])
+        self.apply_visible_patch(plan["patch"])
+        second = self.verify_plan(plan)
+        self.assertEqual(second["sequence"], 2)
+        self.assertEqual(first["dashboard_uri"], second["dashboard_uri"])
+        self.assertIn("لم ينفذ الاختبار", Path(second["dashboard_path"]).read_text(encoding="utf-8"))
+        self.assertEqual(len(dash.load_state(directory, self.session)["history"]), 2)
+
+    def test_editor_pause_and_repair_do_not_append_assessments(self):
+        plan = dash.prepare_edit(self.data, self.session, self.payload)
+        self.apply_visible_patch(plan["patch"])
+        first = self.verify_plan(plan)
+        plan = dash.prepare_edit(self.data, self.session, action="pause")
+        self.apply_visible_patch(plan["patch"])
+        paused = self.verify_plan(plan)
+        self.assertEqual(paused["status"], "OFF")
+        page = Path(first["dashboard_path"])
+        self.assertIn("OFF — paused", page.read_text(encoding="utf-8"))
+        page.unlink()
+        repair = dash.prepare_edit(self.data, self.session, action="repair")
+        self.assertFalse(page.exists())
+        self.apply_visible_patch(repair["patch"])
+        self.assertEqual(self.verify_plan(repair)["status"], "OFF")
+        self.assertEqual(len(dash.load_state(dash.session_dir(self.data, self.session), self.session)["history"]), 1)
+
+    def test_verify_rejects_changed_html_even_if_history_exists(self):
+        plan = dash.prepare_edit(self.data, self.session, self.payload)
+        self.apply_visible_patch(plan["patch"])
+        page = Path(self.verify_plan(plan)["dashboard_path"])
+        page.write_text("not the prepared dashboard", encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "does not match"):
+            self.verify_plan(plan)
+
+    def test_cli_prepare_and_verify_with_legacy_windows_encoding(self):
+        base = [sys.executable, "-B", str(ROOT / "scripts/dashboard.py"), "--data-dir", str(self.data)]
+        self.payload["findings"]["Slacker Index"] = "اختبار غير منفذ"
+        payload = json.dumps(self.payload, ensure_ascii=False).encode("utf-8-sig")
+        env = dict(os.environ, PYTHONIOENCODING="cp1252", PYTHONUTF8="0")
+        run = subprocess.run(base + ["prepare"], input=payload, capture_output=True, env=env, check=True)
+        self.assertTrue(run.stdout.isascii())
+        self.assertEqual(list(self.data.iterdir()), [])
+        plan = json.loads(run.stdout)
+        self.apply_visible_patch(plan["patch"])
+        run = subprocess.run(base + ["verify", "--session", plan["session"],
+                                    "--history-sha256", plan["expected_history_sha256"],
+                                    "--dashboard-sha256", plan["expected_dashboard_sha256"]],
+                             capture_output=True, env=env, check=True)
+        result = json.loads(run.stdout)
+        self.assertTrue(Path(result["dashboard_path"]).is_file())
+        self.assertIn("اختبار غير منفذ", Path(result["dashboard_path"]).read_text(encoding="utf-8"))
+
+    def test_editor_workflow_preserves_user_rules(self):
+        skill = (ROOT / "SKILL.md").read_text(encoding="utf-8")
+        docs = (ROOT / "references/dashboard.md").read_text(encoding="utf-8")
+        self.assertIn("scripts/dashboard.py prepare", skill)
+        self.assertIn("authorized visible file-editing tool", skill)
+        self.assertIn("not a reason to fall back", skill)
+        self.assertIn("Only after verify succeeds", docs)
+        self.assertIn("A visible-edit-only rule alone is not a blocker", docs)
+
+
 if __name__ == "__main__":
     unittest.main()
