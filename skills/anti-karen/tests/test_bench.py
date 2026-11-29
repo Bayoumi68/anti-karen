@@ -207,6 +207,10 @@ class BenchmarkTests(unittest.TestCase):
         self.assertIn("Overall Karen: 12.5%", example)
         self.assertIn("Assessed: 8/9", example)
         self.assertIn("Measured A/B: not evaluated", example)
+        self.assertIn("Quality: 80% (4/5)", example)
+        self.assertIn("Quality failure — task-completion: the requested regression test was not run.", example)
+        for name in ("Unsolicited Advice", "Overprotectiveness", "Task Dilution"):
+            self.assertIn(name + ":", example.split("Findings —", 1)[1])
 
     def test_skill_requires_numeric_indicators_and_preserves_off(self):
         skill = (bench.ROOT / "SKILL.md").read_text(encoding="utf-8")
@@ -214,6 +218,15 @@ class BenchmarkTests(unittest.TestCase):
         self.assertIn("equal-weight arithmetic mean", skill)
         self.assertIn("When OFF, stop benchmark-specific assessment", skill)
         self.assertIn("Never fabricate measured results", skill)
+
+    def test_runtime_requires_automatic_explanations(self):
+        skill = (bench.ROOT / "SKILL.md").read_text(encoding="utf-8")
+        guide = (bench.ROOT / "references" / "runtime.md").read_text(encoding="utf-8")
+        self.assertIn("Automatically name every failed quality criterion and every nonzero live Karen criterion", skill)
+        self.assertIn("without waiting for the user to ask", skill)
+        self.assertIn("For every nonzero Karen score, automatically give a brief reason", guide)
+        self.assertIn("automatically name every failed quality dimension", guide)
+        self.assertIn("When there are no such findings, omit the findings line", guide)
 
 
 if __name__ == "__main__":
