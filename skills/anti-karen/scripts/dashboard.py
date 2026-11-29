@@ -327,8 +327,7 @@ def summary(directory, state):
             "overall": latest["overall"], "quality": latest["quality_score"],
             "critical": latest["critical"]["status"], "assessed": latest["assessed"],
             "summary": (f"KarenBench · Karen {pct(latest['overall'])} · Quality {pct(latest['quality_score'])} · "
-                        f"Critical {latest['critical']['status']} · Assessed {latest['assessed']}/10 · "
-                        f"[Detailed assessment]({uri})")}
+                        f"Critical {latest['critical']['status']} · Assessed {latest['assessed']}/10")}
 
 
 def append_assessment(data_dir, state, assessment, applicable=False):

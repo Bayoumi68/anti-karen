@@ -88,9 +88,23 @@ class DashboardTests(unittest.TestCase):
         for name in dash.FRICTION_DIMENSIONS:
             self.assertIn(name, page)
         self.assertIn("not evaluated", page)
-        self.assertIn(second["dashboard_uri"], second["summary"])
+        self.assertNotIn(second["dashboard_uri"], second["summary"])
+        self.assertNotIn(second["dashboard_path"], second["summary"])
+        self.assertNotIn("](", second["summary"])
+        self.assertTrue(second["summary"].endswith("Assessed 9/10"))
         history = dash.read_json(self.data / "sessions" / self.session / "history.json")
         self.assertEqual(len(history["history"]), 2)
+
+    def test_summary_is_link_free_across_record_verify_and_status(self):
+        first = dash.record(self.data, self.session, self.payload)
+        status = dash.summary(self.data / "sessions" / self.session,
+                              dash.read_json(self.data / "sessions" / self.session / "history.json"))
+        for result in (first, status):
+            self.assertEqual(Path(result["dashboard_path"]).as_uri(), result["dashboard_uri"])
+            self.assertNotIn("file://", result["summary"])
+            self.assertNotIn(result["dashboard_path"], result["summary"])
+            self.assertNotIn("](", result["summary"])
+        self.assertEqual(first["summary"], status["summary"])
 
     def test_pause_and_resume_do_not_add_spurious_assessment(self):
         first = dash.record(self.data, self.session, self.payload)
@@ -293,6 +307,8 @@ class DashboardTests(unittest.TestCase):
         self.assertEqual(result["sequence"], 1)
         self.assertTrue(Path(result["dashboard_path"]).is_file())
         self.assertIn("8.3%", result["summary"])
+        self.assertNotIn("file://", result["summary"])
+        self.assertNotIn("](", result["summary"])
 
     def test_editor_path_reuses_session_and_preserves_history(self):
         plan = dash.prepare_edit(self.data, self.session, self.payload)
@@ -438,6 +454,9 @@ class DashboardTests(unittest.TestCase):
         local, cloud = docs.split("## Cloud / remote artifact delivery", 1)
         self.assertIn("Do not apply cloud snapshot/export/attachment/ZIP", local)
         self.assertIn("native in-conversation file preview", cloud)
+        self.assertIn("exactly one local-file reference", local)
+        self.assertIn("exactly one working dashboard link", skill)
+        self.assertIn("exactly one actual dashboard link", runtime)
 
     def test_editor_workflow_preserves_user_rules(self):
         skill = (ROOT / "SKILL.md").read_text(encoding="utf-8")
