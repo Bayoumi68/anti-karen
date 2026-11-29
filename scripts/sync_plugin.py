@@ -62,8 +62,13 @@ def sync(check=False):
     expected = expected_files()
     mismatches = []
     for destination, content in expected.items():
-        if destination.is_file() and destination.read_bytes() == content:
-            continue
+        if destination.is_file():
+            actual = destination.read_bytes()
+            # The generated inventory is text; Git may check it out as CRLF on Windows.
+            if destination.name == "package-manifest.json":
+                actual = actual.replace(b"\r\n", b"\n")
+            if actual == content:
+                continue
         if check:
             mismatches.append(str(destination.relative_to(ROOT)))
         else:
