@@ -1,0 +1,45 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "anti-karen",
+  "version": "0.3.0",
+  "description": "A context-aware Agent Skill that reduces unnecessary AI friction and provides user-controlled KarenBench indicators.",
+  "author": {
+    "name": "Bayoumi68",
+    "url": "https://github.com/Bayoumi68"
+  },
+  "homepage": "https://github.com/Bayoumi68/anti-karen",
+  "repository": "https://github.com/Bayoumi68/anti-karen",
+  "license": "MIT",
+  "keywords": [
+    "agent-skills",
+    "codex",
+    "ai-agents",
+    "behavioral-calibration",
+    "karenbench"
+  ],
+  "extensions": {
+    "com.openai": {
+      "interface": {
+        "displayName": "Anti-Karen",
+        "shortDescription": "Better judgment. Less unnecessary friction.",
+        "longDescription": "An instruction-based skill for contextual judgment, respect for user expertise, and disciplined execution. Includes the nine original KarenBench criteria and optional live indicators and measured evaluation results. No external service or authentication required.",
+        "developerName": "Bayoumi68",
+        "category": "Productivity",
+        "capabilities": [
+          "Context-aware assistance",
+          "Scope and correction discipline",
+          "User-controlled KarenBench indicators"
+        ],
+        "defaultPrompt": [
+          "Use Anti-Karen to review this task and keep the response focused.",
+          "KarenBench status",
+          "KarenBench off"
+        ],
+        "websiteURL": "https://github.com/Bayoumi68/anti-karen",
+        "supportURL": "https://github.com/Bayoumi68/anti-karen/issues",
+        "termsOfServiceURL": "https://github.com/Bayoumi68/anti-karen/blob/main/LICENSE",
+        "brandColor": "#475569"
+      }
+    }
+  }
+}

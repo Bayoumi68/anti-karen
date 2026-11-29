@@ -5,3 +5,4 @@ baseline.json
 with-skill.json
 runs/
 references/karenbench-results.json
+skills/anti-karen/references/karenbench-results.json

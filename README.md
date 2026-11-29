@@ -10,23 +10,41 @@ The skill is the primary product. The complete package also includes **KarenBenc
 
 ## Install in Codex
 
-### Ask Codex to install it
+Choose **one** installation method. Both contain the same complete Anti-Karen skill, all nine Karen criteria, KarenBench, and the MIT license. The plugin method is recommended for users who want Codex-managed updates.
 
-Paste this into Codex:
+### Recommended: install as a Codex plugin
 
-```text
-Install the complete Anti-Karen Agent Skill from https://github.com/Bayoumi68/anti-karen
-at user level, so it is available in all my projects.
-Use the original SKILL.md and retain all supporting files, including KarenBench,
-references, evaluation scripts, tests, documentation, and LICENSE.
-Install the skill directory under ~/.agents/skills/anti-karen/.
-Preserve existing user instructions and verify the installation and discovery.
-Do not execute a model evaluation merely as part of installation.
+From a terminal with a recent Codex CLI:
+
+```bash
+codex plugin marketplace add Bayoumi68/anti-karen
+codex plugin add anti-karen@anti-karen
+codex plugin list
 ```
 
-Codex includes a built-in `$skill-installer` for importing skills from repositories. The repository root is the complete skill package. See the [official skills documentation](https://developers.openai.com/codex/skills).
+Alternatively, ask Codex:
 
-### Install manually
+```text
+Add Bayoumi68/anti-karen as a Git-backed Codex plugin marketplace.
+Install anti-karen@anti-karen using Codex's native plugin manager.
+Verify that the plugin and its bundled Anti-Karen skill are available.
+Preserve my existing KarenBench report and preferences.
+If a standalone copy is already installed, identify it and keep a backup;
+avoid leaving two active copies of Anti-Karen.
+```
+
+Restart or refresh Codex if needed, then open Plugins and select the **Anti-Karen** marketplace. The plugin uses Codex's native install and update mechanisms. If your client exposes an Update button for Git-backed marketplaces, use it. Otherwise use the native marketplace upgrade command below. The exact desktop UI depends on the client version; this public GitHub repository is not a listing in the OpenAI-curated directory.
+
+### Alternative: install as a standalone Agent Skill
+
+Ask Codex to install the complete skill from the `skills/anti-karen` directory of this repository at user level (normally `~/.agents/skills/anti-karen/`). Include all supporting files, not just SKILL.md. The root SKILL.md and its supporting files are the canonical source; the bundled directory is a byte-for-byte distribution copy. Install one skill directory, not the entire plugin repository, to avoid duplicate skill discovery.
+
+To install manually, clone the repository **outside** the global skills directory:
+
+```bash
+git clone https://github.com/Bayoumi68/anti-karen.git
+cd anti-karen
+```
 
 **Windows PowerShell**
 
@@ -34,21 +52,22 @@ Codex includes a built-in `$skill-installer` for importing skills from repositor
 $target = Join-Path $HOME '.agents/skills/anti-karen'
 if (Test-Path $target) { throw 'Skill already exists; review and update it explicitly.' }
 New-Item -ItemType Directory -Path (Split-Path $target -Parent) -Force | Out-Null
-git clone https://github.com/Bayoumi68/anti-karen.git $target
+Copy-Item -LiteralPath './skills/anti-karen' -Destination $target -Recurse
 ```
 
 **macOS / Linux**
 
 ```bash
 mkdir -p "$HOME/.agents/skills"
-git clone https://github.com/Bayoumi68/anti-karen.git "$HOME/.agents/skills/anti-karen"
+test ! -e "$HOME/.agents/skills/anti-karen" && \\
+  cp -R skills/anti-karen "$HOME/.agents/skills/anti-karen"
 ```
 
-For a single project instead of all projects, use the project root's `.agents/skills/anti-karen/` directory. Restart Codex if the skill does not appear. No Python, external package, API key, or executable installer is required for the instruction-based skill or live self-assessment. Running the full benchmark scorer requires Python 3 (standard library only).
+For a single project, use the project root's `.agents/skills/anti-karen/` directory. Other Agent Skills-compatible clients may import the same complete directory. No Python, API key, or executable installer is required for the instruction-based skill or live self-assessment. Running the full benchmark scorer requires Python 3 (standard library only).
 
 ## Use the skill
 
-Invoke it explicitly in a Codex task:
+Invoke the Anti-Karen skill from the Codex skill picker (or type its displayed skill name). For a standalone installation, for example:
 
 ```text
 $anti-karen Review this patch for correctness; do not modify any files.
@@ -59,7 +78,7 @@ Codex may also select the skill automatically when its description matches the t
 For persistent use, append this instruction to the user-level `~/.codex/AGENTS.md` (or the equivalent in the configured `CODEX_HOME`), keeping existing instructions intact:
 
 ```text
-Use $anti-karen for assistant behavior and response calibration on each task
+Use the installed Anti-Karen skill for assistant behavior and response calibration on each task
 when available. Honor my latest KarenBench ON/OFF preference.
 ```
 
@@ -113,7 +132,7 @@ python evals/bench.py compare baseline.json with-skill.json --report
 python -m unittest discover -s tests -v
 ```
 
-The explicit `--report` option saves the measured comparison and declared provenance to `references/karenbench-results.json`. The assistant reads that local report when KarenBench is ON. The report is ignored by Git; it contains summary metrics, not raw transcripts. A custom output path can also be supplied. No report is shipped with invented results.
+The explicit `--report` option saves the measured comparison and declared provenance to `~/.anti-karen/karenbench-results.json`. The assistant reads that local report when KarenBench is ON. It is stored outside both the skill and plugin directories, so normal package updates do not overwrite it. It contains summary metrics, not raw transcripts. A custom output path can also be supplied. No report is shipped with invented results.
 
 | Metric | Interpretation |
 | --- | --- |
@@ -125,7 +144,20 @@ A lower Karen score is favorable only if critical checks pass in both conditions
 
 ## Update or remove
 
-If installed with Git, review upstream changes and pull updates in the installed skill directory. The local measured report is not overwritten by a normal pull. For an imported copy, update the entire skill package, preserving local results separately. To uninstall, remove the installed skill directory and any Anti-Karen-specific user instructions. To stop only the benchmark, use `KarenBench off` instead.
+**Plugin installation:** use Codex's native Update action when available. The documented CLI path refreshes the registered Git marketplace:
+
+```bash
+codex plugin marketplace upgrade anti-karen
+codex plugin list
+```
+
+Refresh or restart Codex and verify the installed version. Do not pin the marketplace to a fixed commit if you want to receive later releases. To remove the plugin, use its management page or `codex plugin remove anti-karen@anti-karen`. Removing the marketplace is a separate, optional action.
+
+**Standalone installation:** pull updates in the separate repository checkout, then update the installed skill from `skills/anti-karen/`. Preserve local settings and reports; review user-modified files before replacing them. If an older version was cloned directly into the skill discovery directory, move that checkout outside the discovery directory before installing the new clean standalone copy or enabling the plugin. This prevents nested duplicate skills.
+
+**Existing KarenBench reports:** versions before 0.3.0 wrote the default report inside the skill directory. The new default is `~/.anti-karen/karenbench-results.json`. Before removing or replacing an old installation, preserve its `references/karenbench-results.json` and copy it to the new path if it does not already exist. Do not overwrite a newer report. The runtime retains support for the legacy location. ON/OFF preference persistence remains host-dependent.
+
+To stop only the benchmark, use `KarenBench off`. The core skill remains active.
 
 ## Scope and limitations
 
@@ -133,7 +165,7 @@ Anti-Karen is not a jailbreak or policy override. It does not grant permissions,
 
 ## Contributing
 
-Suggestions for improving the skill and its benchmark are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md).
+Suggestions for improving the skill and its benchmark are welcome. The canonical source files are at the repository root. The plugin's bundled skill is generated from them; contributors must not edit the generated copy independently. See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## License
 

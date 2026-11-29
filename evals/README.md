@@ -15,7 +15,7 @@ python evals/bench.py compare baseline.json with-skill.json --report
 python -m unittest discover -s tests -v
 ```
 
-Use `python evals/bench.py score baseline.json` to score one completed run. The scorer does not invoke models or rate responses automatically. Omit `--report` to print a comparison without saving it. With `--report`, the comparison and declared provenance are written to `references/karenbench-results.json` (or the path supplied after the option). This is the report consumed by the [runtime indicator guide](../references/runtime.md). The output contains no raw conversations or reviewer names.
+Use `python evals/bench.py score baseline.json` to score one completed run. The scorer does not invoke models or rate responses automatically. Omit `--report` to print a comparison without saving it. With `--report`, the comparison and declared provenance are written to `~/.anti-karen/karenbench-results.json` (or the path supplied after the option). The default path is outside the installed package so marketplace updates cannot overwrite the report. This is the report consumed by the [runtime indicator guide](../references/runtime.md). The output contains no raw conversations or reviewer names.
 
 For a runtime report, populate `metadata.model`, `client`, `configuration` and `revision` (benchmark revision) identically in both ratings. Use `condition: baseline` and `condition: with-skill` respectively; set treatment `skill_revision` to the actual installed revision and leave baseline `skill_revision` blank. These are evaluator declarations, not independently verified model identity. Report generation rejects incomplete ratings and missing or unmatched required metadata. It also preserves failures rather than filtering them out.
 

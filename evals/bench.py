@@ -12,7 +12,7 @@ import sys
 
 ROOT = Path(__file__).resolve().parent.parent
 CASE_FILE = ROOT / "evals" / "cases.json"
-REPORT_FILE = ROOT / "references" / "karenbench-results.json"
+REPORT_FILE = Path.home() / ".anti-karen" / "karenbench-results.json"
 RUBRIC_VERSION = "original-nine-v1"
 FRICTION_DIMENSIONS = (
     "Unsolicited Advice",
@@ -228,7 +228,7 @@ def main():
     pair.add_argument("baseline", type=Path)
     pair.add_argument("treatment", type=Path)
     pair.add_argument("--report", nargs="?", const=REPORT_FILE, type=Path,
-                      help="export matched measured results (default: installed runtime report)")
+                      help="export matched measured results (default: ~/.anti-karen/karenbench-results.json)")
     args = parser.parse_args()
     try:
         cases = load_json(CASE_FILE)
