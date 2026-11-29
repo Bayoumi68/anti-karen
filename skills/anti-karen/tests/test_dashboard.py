@@ -419,6 +419,14 @@ class DashboardTests(unittest.TestCase):
         self.assertIn("OFF", Path(result["html_path"]).read_text(encoding="utf-8"))
         self.assertEqual(result["sequence"], 1)
 
+    def test_chatgpt_prefers_native_file_preview(self):
+        skill = (ROOT / "SKILL.md").read_text(encoding="utf-8")
+        docs = (ROOT / "references/dashboard.md").read_text(encoding="utf-8")
+        self.assertIn("native in-conversation file preview", skill)
+        self.assertIn("native in-conversation file preview", docs)
+        self.assertIn("ZIP only as a fallback", docs)
+        self.assertIn("do not claim the skill can force the side panel", docs)
+
     def test_editor_workflow_preserves_user_rules(self):
         skill = (ROOT / "SKILL.md").read_text(encoding="utf-8")
         docs = (ROOT / "references/dashboard.md").read_text(encoding="utf-8")
