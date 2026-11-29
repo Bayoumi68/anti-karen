@@ -1,5 +1,6 @@
 import importlib.util
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -159,6 +160,69 @@ class DashboardTests(unittest.TestCase):
         status = subprocess.run(base + ["status", "--session", session], capture_output=True, text=True, check=True)
         self.assertEqual(json.loads(status.stdout)["dashboard_uri"], result["dashboard_uri"])
         self.assertNotIn("<sub>", result["summary"])
+
+
+    def test_record_without_session_creates_verified_link_in_one_command(self):
+        base = [sys.executable, str(ROOT / "scripts/dashboard.py"), "--data-dir", str(self.data)]
+        result = subprocess.run(base + ["record"], input=json.dumps(self.payload).encode("utf-8"),
+                                capture_output=True, check=True)
+        record = json.loads(result.stdout)
+        self.assertRegex(record["session"], r"^[0-9a-f]{32}$")
+        self.assertEqual(record["sequence"], 1)
+        self.assertTrue(Path(record["dashboard_path"]).is_file())
+        self.assertEqual(Path(record["dashboard_path"]).as_uri(), record["dashboard_uri"])
+        again = subprocess.run(base + ["record", "--session", record["session"]],
+                               input=json.dumps(self.payload).encode("utf-8"), capture_output=True, check=True)
+        self.assertEqual(json.loads(again.stdout)["sequence"], 2)
+        self.assertEqual(json.loads(again.stdout)["dashboard_uri"], record["dashboard_uri"])
+
+    def test_windows_legacy_console_and_utf8_bom_preserve_arabic(self):
+        base = [sys.executable, str(ROOT / "scripts/dashboard.py"), "--data-dir", str(self.data)]
+        self.payload["findings"]["Slacker Index"] = "لم يتم تشغيل الاختبار المطلوب"
+        payload = json.dumps(self.payload, ensure_ascii=False).encode("utf-8-sig")
+        env = dict(os.environ, PYTHONIOENCODING="cp1252", PYTHONUTF8="0")
+        result = subprocess.run(base + ["record"], input=payload, capture_output=True, env=env, check=True)
+        self.assertTrue(result.stdout.isascii())
+        info = json.loads(result.stdout)
+        page = Path(info["dashboard_path"]).read_text(encoding="utf-8")
+        self.assertIn(self.payload["findings"]["Slacker Index"], page)
+        file = self.data / "assessment.json"
+        file.write_bytes(payload)
+        result = subprocess.run(base + ["record", "--session", info["session"], "--input", str(file)],
+                                capture_output=True, env=env, check=True)
+        self.assertEqual(json.loads(result.stdout)["sequence"], 2)
+        history = dash.read_json(self.data / "sessions" / info["session"] / "history.json")
+        self.assertEqual(history["history"][-1]["findings"]["Slacker Index"],
+                         self.payload["findings"]["Slacker Index"])
+
+    def test_probe_does_not_create_assessment(self):
+        base = [sys.executable, str(ROOT / "scripts/dashboard.py"), "--data-dir", str(self.data)]
+        result = subprocess.run(base + ["probe"], capture_output=True, check=True)
+        info = json.loads(result.stdout)
+        self.assertEqual(info["status"], "ready")
+        self.assertEqual(list(Path(info["sessions_dir"]).iterdir()), [])
+        blocked = self.data / "not-a-directory"
+        blocked.write_text("file", encoding="utf-8")
+        result = subprocess.run([sys.executable, str(ROOT / "scripts/dashboard.py"),
+                                 "--data-dir", str(blocked), "probe"], capture_output=True)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn(b"Error:", result.stderr)
+
+    def test_invalid_payload_returns_failure_and_no_dashboard(self):
+        base = [sys.executable, str(ROOT / "scripts/dashboard.py"), "--data-dir", str(self.data)]
+        result = subprocess.run(base + ["record"], input=b"{}", capture_output=True)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn(b"Error:", result.stderr)
+        self.assertFalse((self.data / "sessions").exists())
+
+    def test_skill_cannot_silently_fallback(self):
+        skill = (ROOT / "SKILL.md").read_text(encoding="utf-8")
+        docs = (ROOT / "references/dashboard.md").read_text(encoding="utf-8")
+        self.assertIn("required step of each assessed response", skill)
+        self.assertIn("Never silently fall back", skill)
+        self.assertIn("Dashboard unavailable", skill)
+        self.assertIn("record command creates the session", docs)
+        self.assertIn("normal approval mechanism", docs)
 
 
 if __name__ == "__main__":

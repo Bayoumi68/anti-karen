@@ -104,13 +104,13 @@ When ON, the assistant reviews observable behavior using all ten named criteria,
 
 ### Local HTML dashboard
 
-When the host supports local Python 3 execution and user-level file access, KarenBench writes a color-coded HTML dashboard and keeps the chat footer short:
+When KarenBench is ON, an execution-capable host attempts the local HTML dashboard before sending the assessment. KarenBench writes a color-coded HTML dashboard and keeps the chat footer short:
 
 > KarenBench · Karen 8.3% · Quality 75.0% · Critical PASS · Assessed 9/10 · Detailed assessment (local file link)
 
 The linked dashboard displays all ten criteria, severity colors, quality checks, failure reasons, separate measured A/B results and the history of assessments in the current session. It refreshes every five seconds while open in a compatible browser. Each session has its own stable file under `~/.anti-karen/sessions/`; no network, background server, or external packages are needed. Data is kept outside the plugin cache and project directories. Turning KarenBench OFF stops assessments and can mark an existing dashboard paused.
 
-The same file can be opened alongside Codex in a browser; whether Codex Desktop can open it in its own side panel depends on the client. A host without local execution, file access or usable HTML output falls back to the complete plain-Markdown assessment. See the [dashboard workflow and input schema](references/dashboard.md). Example numbers are illustrative, not model test results.
+The same file can be opened alongside Codex in a browser; whether Codex Desktop can open it in its own side panel depends on the client. A host without local execution, file access or usable HTML output falls back to the complete plain-Markdown assessment and states the actual blocker. The assistant must not silently skip the dashboard. The renderer supports one-command session creation and Windows UTF-8 input; the probe command diagnoses write failures without inventing an assessment. See the [dashboard workflow and input schema](references/dashboard.md). Example numbers are illustrative, not model test results.
 
 ## The ten Karen criteria
 

@@ -25,7 +25,7 @@ SCHEMA = 1
 
 
 def read_json(path):
-    return json.loads(path.read_text(encoding="utf-8"))
+    return json.loads(path.read_text(encoding="utf-8-sig"))
 
 
 def exact_keys(obj, keys, label):
@@ -344,13 +344,29 @@ def pause(data_dir, session):
         return summary(directory, state)
 
 
+def probe(data_dir):
+    """Check real directory creation and atomic write/replace without creating an assessment."""
+    data_dir = data_dir.expanduser().resolve()
+    sessions = data_dir / "sessions"
+    sessions.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix=".probe-", dir=sessions) as temp:
+        path = Path(temp) / "dashboard.html"
+        atomic_write(path, "<!doctype html><title>KarenBench probe</title>")
+        atomic_write(path, "<!doctype html><title>KarenBench probe updated</title>")
+        if "updated" not in path.read_text(encoding="utf-8"):
+            raise OSError("dashboard write verification failed")
+    return {"status": "ready", "data_dir": str(data_dir), "sessions_dir": str(sessions),
+            "python": sys.version.split()[0]}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--data-dir", type=Path, default=DATA_DIR, help="local data root; defaults to ~/.anti-karen")
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("new-session")
+    commands.add_parser("probe")
     rec = commands.add_parser("record")
-    rec.add_argument("--session", required=True)
+    rec.add_argument("--session", help="existing session ID; omit to create one on the first record")
     rec.add_argument("--input", type=Path, help="read assessment JSON from this file instead of stdin")
     rec.add_argument("--measured-applicable", action="store_true",
                      help="only use if assistant has verified the measured report's matching provenance")
@@ -360,17 +376,22 @@ def main():
     try:
         if args.command == "new-session":
             result = {"session": uuid.uuid4().hex}
+        elif args.command == "probe":
+            result = probe(args.data_dir)
         elif args.command == "record":
-            data = read_json(args.input) if args.input else json.load(sys.stdin)
-            result = record(args.data_dir, args.session, data, args.measured_applicable)
+            # Parse bytes so piped UTF-8 (including BOM) does not depend on the
+            # active Windows console code page. Output JSON uses ASCII escapes.
+            data = read_json(args.input) if args.input else json.loads(sys.stdin.buffer.read())
+            session = args.session if args.session is not None else uuid.uuid4().hex
+            result = record(args.data_dir, session, data, args.measured_applicable)
         elif args.command == "pause":
             result = pause(args.data_dir, args.session)
         else:
             directory = session_dir(args.data_dir, args.session)
             result = summary(directory, load_state(directory, args.session))
-        print(json.dumps(result, ensure_ascii=False))
+        print(json.dumps(result, ensure_ascii=True))
     except (OSError, ValueError, KeyError, TypeError, AttributeError, OverflowError) as exc:
-        print(f"Error: {exc}", file=sys.stderr)
+        print("Error: " + json.dumps(str(exc), ensure_ascii=True), file=sys.stderr)
         return 1
     return 0
 
