@@ -4,3 +4,4 @@ __pycache__/
 baseline.json
 with-skill.json
 runs/
+references/karenbench-results.json

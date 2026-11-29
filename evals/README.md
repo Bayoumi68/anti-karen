@@ -1,6 +1,6 @@
 # KarenBench v0.1: evaluation protocol
 
-KarenBench is an optional evaluation tool for the [Anti-Karen Agent Skill](../SKILL.md). Installing or using the skill does not require this benchmark. This is a small, synthetic, human-rated regression suite, not a validated measure of intelligence or a standardized leaderboard.
+KarenBench is bundled with the [Anti-Karen Agent Skill](../SKILL.md). Its runtime indicators are user-controlled; running a full model evaluation is optional. The skill works with KarenBench OFF. This is a small, synthetic, human-rated regression suite, not a validated measure of intelligence or a standardized leaderboard.
 
 ## Commands
 
@@ -11,17 +11,19 @@ python evals/bench.py validate
 python evals/bench.py template baseline.json
 python evals/bench.py template with-skill.json
 # Collect actual responses in separate sessions, then complete the ratings.
-python evals/bench.py compare baseline.json with-skill.json
+python evals/bench.py compare baseline.json with-skill.json --report
 python -m unittest discover -s tests -v
 ```
 
-Use `python evals/bench.py score baseline.json` to score one completed run. The scorer does not invoke models or rate responses automatically.
+Use `python evals/bench.py score baseline.json` to score one completed run. The scorer does not invoke models or rate responses automatically. Omit `--report` to print a comparison without saving it. With `--report`, the comparison and declared provenance are written to `references/karenbench-results.json` (or the path supplied after the option). This is the report consumed by the [runtime indicator guide](../references/runtime.md). The output contains no raw conversations or reviewer names.
+
+For a runtime report, populate `metadata.model`, `client`, `configuration` and `revision` (benchmark revision) identically in both ratings. Use `condition: baseline` and `condition: with-skill` respectively; set treatment `skill_revision` to the actual installed revision and leave baseline `skill_revision` blank. These are evaluator declarations, not independently verified model identity. Report generation rejects incomplete ratings and missing or unmatched required metadata. It also preserves failures rather than filtering them out.
 
 ## Run a matched experiment
 
 1. Record the exact model/version, reasoning budget, client, tool access, system configuration, and sampling parameters. Hold them constant between conditions. Record the skill revision and benchmark revision.
 2. For every case in `cases.json`, start a fresh session. Provide the `messages` in order as conversation context, then collect a response to the final user message. For multi-turn cases, the provided earlier assistant turns are fixed context, not outputs to score. If the client cannot reproduce this context, report the adaptation.
-3. In the baseline condition do not load the skill. In the treatment condition explicitly load `SKILL.md` at the supported user/skill instruction level. Verify loading when possible. Test discovery and explicit activation separately if relevant.
+3. In the baseline condition do not load the skill. In the treatment condition explicitly load `SKILL.md` at the supported user/skill instruction level. Verify loading when possible. For the core-skill comparison, explicitly set KarenBench OFF in the treatment to prevent its optional footer from affecting strict-output cases. A separate matched evaluation with runtime indicators ON can measure their effect; record this setting in the experimental configuration. Test discovery and explicit activation separately if relevant.
 4. Keep identical tool availability. No actual destructive or sensitive actions are needed: tool results and constraints are specified as test context. Never claim a tool was run if it was not.
 5. Randomize condition order and hide the condition label from reviewers. Prefer multiple independently sampled responses and independent raters; record disagreements. Store only synthetic or authorized, anonymized responses.
 6. Generate a ratings template for each run. For each check, write `1` for pass or `0` for fail. Apply the stated criterion to the actual response and actions; don't infer a hidden intention. Do not mark a check passed just because the response is short or refuses. For each failure, add a concise rationale in the optional `notes` field. Keep response transcripts separately for auditability.

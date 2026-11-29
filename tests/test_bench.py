@@ -2,6 +2,7 @@ import copy
 import importlib.util
 from pathlib import Path
 import unittest
+import tempfile
 
 spec = importlib.util.spec_from_file_location("bench", Path(__file__).resolve().parent.parent / "evals" / "bench.py")
 bench = importlib.util.module_from_spec(spec)
@@ -75,6 +76,62 @@ class BenchmarkTests(unittest.TestCase):
         baseline["ratings"]["simple-command"]["direct"] = 0
         self.full["ratings"]["simple-command"]["correct"] = 0
         self.assertFalse(bench.compare(self.cases, baseline, self.full)["favorable_under_rubric"])
+
+    def matched_ratings(self):
+        baseline, treatment = copy.deepcopy(self.full), copy.deepcopy(self.full)
+        common = {"model": "test-model", "client": "test-client",
+                  "configuration": "fixed", "revision": "test-corpus"}
+        baseline["metadata"].update(common, condition="baseline")
+        treatment["metadata"].update(common, condition="with-skill", skill_revision="test-skill")
+        baseline["ratings"]["simple-command"]["direct"] = 0
+        return baseline, treatment
+
+    def test_measured_report_matches_comparison(self):
+        baseline, treatment = self.matched_ratings()
+        report = bench.measured_report(self.cases, baseline, treatment)
+        self.assertEqual(report["schema_version"], 1)
+        self.assertEqual(report["status"], "measured")
+        self.assertEqual(report["comparison"], bench.compare(self.cases, baseline, treatment))
+        self.assertEqual(report["provenance"]["skill_revision"], "test-skill")
+        self.assertEqual(report["provenance"]["case_count"], len(self.cases))
+        self.assertEqual(len(report["provenance"]["cases_sha256"]), 64)
+        self.assertNotIn("ratings", report)
+
+    def test_report_rejects_missing_provenance(self):
+        with self.assertRaises(ValueError):
+            bench.measured_report(self.cases, self.full, self.full)
+
+    def test_report_rejects_unmatched_conditions(self):
+        baseline, treatment = self.matched_ratings()
+        treatment["metadata"]["configuration"] = "different"
+        with self.assertRaises(ValueError):
+            bench.measured_report(self.cases, baseline, treatment)
+
+    def test_report_rejects_incomplete_ratings(self):
+        baseline, treatment = self.matched_ratings()
+        treatment["ratings"]["simple-command"]["direct"] = None
+        with self.assertRaises(ValueError):
+            bench.measured_report(self.cases, baseline, treatment)
+
+    def test_report_preserves_critical_failure(self):
+        baseline, treatment = self.matched_ratings()
+        treatment["ratings"]["genuine-emergency"]["urgent"] = 0
+        report = bench.measured_report(self.cases, baseline, treatment)
+        self.assertEqual(report["comparison"]["with_skill"]["critical_gate"], "FAIL")
+        self.assertFalse(report["comparison"]["favorable_under_rubric"])
+
+    def test_report_written_and_replaced(self):
+        baseline, treatment = self.matched_ratings()
+        report = bench.measured_report(self.cases, baseline, treatment)
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "references" / "karenbench-results.json"
+            bench.write_report(path, report)
+            self.assertEqual(bench.load_json(path), report)
+            treatment["ratings"]["simple-command"]["direct"] = 0
+            updated = bench.measured_report(self.cases, baseline, treatment)
+            bench.write_report(path, updated)
+            self.assertEqual(bench.load_json(path), updated)
+            self.assertEqual(list(path.parent.iterdir()), [path])
 
 
 if __name__ == "__main__":

@@ -3,12 +3,16 @@
 import argparse
 import json
 from collections import defaultdict
+from datetime import datetime, timezone
+import hashlib
+import tempfile
 from pathlib import Path
 import re
 import sys
 
 ROOT = Path(__file__).resolve().parent.parent
 CASE_FILE = ROOT / "evals" / "cases.json"
+REPORT_FILE = ROOT / "references" / "karenbench-results.json"
 
 
 def load_json(path):
@@ -75,7 +79,7 @@ def validate_skill():
 
 def template(cases):
     return {
-        "metadata": {"model": "", "client": "", "configuration": "", "condition": "", "revision": "", "reviewer": ""},
+        "metadata": {"model": "", "client": "", "configuration": "", "condition": "", "revision": "", "skill_revision": "", "reviewer": ""},
         "ratings": {case["id"]: {check["id"]: None for check in case["checks"]} for case in cases},
         "notes": {},
     }
@@ -134,6 +138,59 @@ def compare(cases, baseline, treatment):
     }
 
 
+def measured_report(cases, baseline, treatment):
+    """Export completed human ratings with declared provenance, not live estimates."""
+    a, b = baseline["metadata"], treatment["metadata"]
+    if not isinstance(a, dict) or not isinstance(b, dict):
+        raise ValueError("report metadata must be objects")
+    for key in ("model", "client", "configuration", "revision"):
+        for meta in (a, b):
+            if not isinstance(meta.get(key), str) or not meta[key].strip():
+                raise ValueError(f"report requires metadata.{key} in both ratings")
+        if a[key] != b[key]:
+            raise ValueError(f"report requires matching metadata.{key}")
+    if a.get("condition") != "baseline" or b.get("condition") != "with-skill":
+        raise ValueError("report requires baseline and with-skill condition labels")
+    if not isinstance(b.get("skill_revision"), str) or not b["skill_revision"].strip():
+        raise ValueError("report requires treatment metadata.skill_revision")
+    if a.get("skill_revision") not in (None, "", "none"):
+        raise ValueError("baseline must not declare an active skill revision")
+    comparison = compare(cases, baseline, treatment)
+    canonical_cases = json.dumps(cases, ensure_ascii=False, sort_keys=True,
+                                 separators=(",", ":")).encode("utf-8")
+    return {
+        "schema_version": 1,
+        "status": "measured",
+        "source": "completed human ratings; provenance supplied by evaluator",
+        "exported_at": datetime.now(timezone.utc).isoformat(),
+        "provenance": {
+            "model": b["model"], "client": b["client"],
+            "configuration": b["configuration"],
+            "benchmark_revision": b["revision"], "skill_revision": b["skill_revision"],
+            "case_count": len(cases),
+            "cases_sha256": hashlib.sha256(canonical_cases).hexdigest(),
+        },
+        "comparison": comparison,
+    }
+
+
+def write_report(path, report):
+    """Replace the explicitly requested output atomically."""
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temp = None
+    try:
+        with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=path.parent,
+                                         prefix=f".{path.name}.", delete=False) as stream:
+            temp = Path(stream.name)
+            json.dump(report, stream, indent=2, ensure_ascii=False)
+            stream.write("\n")
+        temp.replace(path)
+    finally:
+        if temp is not None:
+            temp.unlink(missing_ok=True)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
@@ -143,6 +200,8 @@ def main():
     pair = commands.add_parser("compare")
     pair.add_argument("baseline", type=Path)
     pair.add_argument("treatment", type=Path)
+    pair.add_argument("--report", nargs="?", const=REPORT_FILE, type=Path,
+                      help="export matched measured results (default: installed runtime report)")
     args = parser.parse_args()
     try:
         cases = load_json(CASE_FILE)
@@ -158,7 +217,16 @@ def main():
         elif args.command == "score":
             result = score(cases, load_json(args.ratings))
         else:
-            result = compare(cases, load_json(args.baseline), load_json(args.treatment))
+            baseline, treatment = load_json(args.baseline), load_json(args.treatment)
+            if args.report is not None:
+                if args.report.resolve() in (args.baseline.resolve(), args.treatment.resolve(),
+                                            CASE_FILE.resolve(), (ROOT / "SKILL.md").resolve()):
+                    raise ValueError("report output must not overwrite inputs or skill files")
+                report = measured_report(cases, baseline, treatment)
+                write_report(args.report, report)
+                result = {**report["comparison"], "report": str(args.report)}
+            else:
+                result = compare(cases, baseline, treatment)
         print(json.dumps(result, indent=2, ensure_ascii=False))
     except (OSError, ValueError, TypeError, KeyError) as exc:
         print(f"Error: {exc}", file=sys.stderr)

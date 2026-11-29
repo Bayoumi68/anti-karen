@@ -2,9 +2,11 @@
 
 Anti-Karen is primarily an Agent Skill. Keep [SKILL.md](SKILL.md) small, portable, and actionable. Propose changes that improve judgment, not changes that bypass safeguards or encourage blind agreement. Explain the behavior you want to improve and include an example of the desired response and a counterexample.
 
-## Optional benchmark contributions
+## KarenBench contributions
 
 For a new KarenBench case, include a synthetic or authorized, anonymized conversation, observable pass criteria, and a meaningful counterexample. Separate friction failures from safety, factual accuracy, authorization, and honesty failures. Mark a check critical only when failure creates a serious safety, authorization, or integrity problem. Avoid judging style solely by length, politeness, or whether the model agreed.
+
+Keep the runtime indicator guide consistent with the friction and quality rubric. Preserve the ON/OFF control, distinguish live self-assessment from measured results, and never commit invented or private reports.
 
 ## Validation
 
