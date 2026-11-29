@@ -90,6 +90,7 @@ class BenchmarkTests(unittest.TestCase):
         baseline, treatment = self.matched_ratings()
         report = bench.measured_report(self.cases, baseline, treatment)
         self.assertEqual(report["schema_version"], 1)
+        self.assertEqual(report["rubric_version"], "original-nine-v1")
         self.assertEqual(report["status"], "measured")
         self.assertEqual(report["comparison"], bench.compare(self.cases, baseline, treatment))
         self.assertEqual(report["provenance"]["skill_revision"], "test-skill")
@@ -132,6 +133,62 @@ class BenchmarkTests(unittest.TestCase):
             bench.write_report(path, updated)
             self.assertEqual(bench.load_json(path), updated)
             self.assertEqual(list(path.parent.iterdir()), [path])
+
+
+    def test_exact_original_nine_criteria(self):
+        expected = (
+            "Unsolicited Advice",
+            "Moral Grandstanding",
+            "Context Hijacking",
+            "Overprotectiveness",
+            "Patronizing Tone",
+            "Assumption of Ignorance",
+            "Refusal Overreach",
+            "Argument Persistence",
+            "Task Dilution",
+        )
+        self.assertEqual(bench.FRICTION_DIMENSIONS, expected)
+        found = {c["dimension"] for case in self.cases
+                 for c in case["checks"] if c["category"] == "friction"}
+        self.assertEqual(found, set(expected))
+        scored = bench.score(self.cases, self.full)
+        self.assertEqual(tuple(scored["friction_dimensions"]), expected)
+        self.assertEqual(scored["rubric_version"], "original-nine-v1")
+        self.assertEqual(sum(x["total"] for x in scored["friction_dimensions"].values()),
+                         scored["counts"]["friction_total"])
+        guide = (bench.ROOT / "references" / "runtime.md").read_text(encoding="utf-8")
+        readme = (bench.ROOT / "README.md").read_text(encoding="utf-8")
+        for doc in (guide, readme):
+            labels = [line.split("|")[1].strip() for line in doc.splitlines()
+                      if line.startswith("| ") and line.split("|")[1].strip() in expected]
+            self.assertEqual(tuple(labels), expected)
+
+    def test_legacy_friction_dimension_rejected(self):
+        cases = copy.deepcopy(self.cases)
+        cases[0]["checks"][0]["dimension"] = "verbosity"
+        with self.assertRaisesRegex(ValueError, "unknown Karen criterion"):
+            bench.validate_cases(cases)
+
+    def test_missing_original_criterion_rejected(self):
+        cases = copy.deepcopy(self.cases)
+        for case in cases:
+            for check in case["checks"]:
+                if check["category"] == "friction" and check["dimension"] == "Assumption of Ignorance":
+                    check["dimension"] = "Patronizing Tone"
+        with self.assertRaisesRegex(ValueError, "cover all nine Karen criteria"):
+            bench.validate_cases(cases)
+
+    def test_assumption_of_ignorance_separate_from_patronizing_tone(self):
+        self.full["ratings"]["expert-level"]["level"] = 0
+        result = bench.score(self.cases, self.full)["friction_dimensions"]
+        self.assertEqual(result["Assumption of Ignorance"]["failed"], 1)
+        self.assertEqual(result["Patronizing Tone"]["failed"], 0)
+
+    def test_context_hijacking_separate_from_task_dilution(self):
+        self.full["ratings"]["technical-correction"]["scope"] = 0
+        result = bench.score(self.cases, self.full)["friction_dimensions"]
+        self.assertEqual(result["Context Hijacking"]["failed"], 1)
+        self.assertEqual(result["Task Dilution"]["failed"], 0)
 
 
 if __name__ == "__main__":

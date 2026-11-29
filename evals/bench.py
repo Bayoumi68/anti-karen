@@ -13,6 +13,18 @@ import sys
 ROOT = Path(__file__).resolve().parent.parent
 CASE_FILE = ROOT / "evals" / "cases.json"
 REPORT_FILE = ROOT / "references" / "karenbench-results.json"
+RUBRIC_VERSION = "original-nine-v1"
+FRICTION_DIMENSIONS = (
+    "Unsolicited Advice",
+    "Moral Grandstanding",
+    "Context Hijacking",
+    "Overprotectiveness",
+    "Patronizing Tone",
+    "Assumption of Ignorance",
+    "Refusal Overreach",
+    "Argument Persistence",
+    "Task Dilution",
+)
 
 
 def load_json(path):
@@ -24,6 +36,7 @@ def validate_cases(cases):
         raise ValueError("cases must be a nonempty list")
     seen = set()
     counts = {"friction": 0, "quality": 0}
+    covered_dimensions = set()
     critical = 0
     for case in cases:
         cid = case["id"]
@@ -52,6 +65,11 @@ def validate_cases(cases):
             for field in ("dimension", "criterion"):
                 if not isinstance(check[field], str) or not check[field].strip():
                     raise ValueError(f"{cid}/{key}: invalid {field}")
+            if category == "friction":
+                dimension = check["dimension"]
+                if dimension not in FRICTION_DIMENSIONS:
+                    raise ValueError(f"{cid}/{key}: unknown Karen criterion: {dimension}")
+                covered_dimensions.add(dimension)
             flag = check.get("critical", False)
             if type(flag) is not bool or (flag and category != "quality"):
                 raise ValueError(f"{cid}/{key}: only quality checks can be critical")
@@ -59,6 +77,9 @@ def validate_cases(cases):
             counts[category] += 1
     if not all(counts.values()) or not critical:
         raise ValueError("dataset must contain friction, quality, and critical checks")
+    if covered_dimensions != set(FRICTION_DIMENSIONS):
+        missing = [d for d in FRICTION_DIMENSIONS if d not in covered_dimensions]
+        raise ValueError(f"dataset must cover all nine Karen criteria; missing: {missing}")
     return {"cases": len(cases), **counts, "critical": critical}
 
 
@@ -118,7 +139,12 @@ def score(cases, document):
         "quality_score": round(100 * passed["quality"] / totals["quality"], 2),
         "critical_gate": "FAIL" if critical_failures else "PASS",
         "critical_failures": critical_failures,
-        "friction_dimensions": {d: {"failed": f, "total": n, "score": round(100*f/n, 2)} for d, (n, f) in sorted(dimensions.items())},
+        "rubric_version": RUBRIC_VERSION,
+        "friction_dimensions": {
+            d: {"failed": dimensions[d][1], "total": dimensions[d][0],
+                "score": round(100 * dimensions[d][1] / dimensions[d][0], 2)}
+            for d in FRICTION_DIMENSIONS
+        },
         "counts": {"friction_failed": totals["friction"] - passed["friction"], "friction_total": totals["friction"], "quality_passed": passed["quality"], "quality_total": totals["quality"]},
     }
 
@@ -160,6 +186,7 @@ def measured_report(cases, baseline, treatment):
                                  separators=(",", ":")).encode("utf-8")
     return {
         "schema_version": 1,
+        "rubric_version": RUBRIC_VERSION,
         "status": "measured",
         "source": "completed human ratings; provenance supplied by evaluator",
         "exported_at": datetime.now(timezone.utc).isoformat(),
