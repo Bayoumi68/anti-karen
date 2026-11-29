@@ -4,7 +4,7 @@
 
 Anti-Karen is an open-source [Agent Skill](https://agentskills.io/specification) for Codex and other compatible AI assistants. It helps the agent understand the actual request, respect the user's expertise and established decisions, respond proportionately, and verify execution.
 
-The skill is the primary product. The complete package also includes **KarenBench**, a user-controlled evaluation component whose indicators are readable by both the assistant and the user during ordinary work. You can turn KarenBench off without disabling Anti-Karen.
+The skill is the primary product. **KarenBench is an integral part of the complete installation**, with user-controlled runtime evaluation and indicators readable by both the assistant and the user during ordinary work. You can turn KarenBench off without disabling Anti-Karen or removing its files.
 
 [Install](#install-in-codex) · [Use](#use-the-skill) · [KarenBench controls](#karenbench-during-use) · [Run measured evaluations](#measured-karenbench-evaluations) · [SKILL.md](SKILL.md)
 
@@ -64,6 +64,14 @@ test ! -e "$HOME/.agents/skills/anti-karen" && \
 ```
 
 For a single project, use the project root's `.agents/skills/anti-karen/` directory. Other Agent Skills-compatible clients may import the same complete directory. No Python, API key, or executable installer is required for the instruction-based skill or live self-assessment. The optional local HTML dashboard and full benchmark scorer require Python 3 (standard library only).
+
+## Complete installation and update contract
+
+For any compatible host, including a personal skill importer, use the complete current `skills/anti-karen/` directory. Installers and update agents must verify the actual inventory against the current upstream release, including new or previously omitted files. Updating only SKILL.md is not a complete update. The canonical distribution inventory is defined in [scripts/sync_plugin.py](scripts/sync_plugin.py); it includes the license, runtime and dashboard guides, dashboard renderer, evaluation corpus and scorer, and supporting documentation and tests.
+
+Preserve explicitly established user-owned settings, reports, and history. Do not mistake an old one-time instruction to exclude evaluation files for a continuing preference or an OFF setting. Restore those files on a normal complete update unless the user explicitly excludes them for the current operation or has an applicable continuing exclusion. KarenBench is ON by default unless the user has explicitly selected OFF. An OFF setting does not remove bundled files; installing the benchmark does not automatically execute the full measured evaluation.
+
+Report the verified installed version, package completeness, and ON/OFF state separately. If the host cannot import or execute a component, report the limitation instead of describing a partial update as complete or claiming that the user requested an exclusion.
 
 ## Use the skill
 
@@ -167,7 +175,7 @@ codex plugin list
 
 Refresh or restart Codex and verify the installed version. Do not pin the marketplace to a fixed commit if you want to receive later releases. To remove the plugin, use its management page or `codex plugin remove anti-karen@anti-karen`. Removing the marketplace is a separate, optional action.
 
-**Standalone installation:** pull updates in the separate repository checkout, then update the installed skill from `skills/anti-karen/`. Preserve local settings and reports; review user-modified files before replacing them. If an older version was cloned directly into the skill discovery directory, move that checkout outside the discovery directory before installing the new clean standalone copy or enabling the plugin. This prevents nested duplicate skills.
+**Standalone installation:** pull updates in the separate repository checkout, then reconcile the complete installed skill with `skills/anti-karen/`. Preserve local settings and reports; review user-modified files before replacing them. If an older version was cloned directly into the skill discovery directory, move that checkout outside the discovery directory before installing the new clean standalone copy or enabling the plugin. This prevents nested duplicate skills.
 
 **Existing KarenBench reports:** versions before 0.3.0 wrote the default report inside the skill directory. The new default is `~/.anti-karen/karenbench-results.json`. Before removing or replacing an old installation, preserve its `references/karenbench-results.json` and copy it to the new path if it does not already exist. Do not overwrite a newer report. The runtime retains support for the legacy location. ON/OFF preference persistence remains host-dependent.
 

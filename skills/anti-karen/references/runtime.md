@@ -1,6 +1,6 @@
 # KarenBench runtime indicators
 
-This reference supports the Anti-Karen Agent Skill. It is not a separate behavior policy. The user's ON/OFF setting in SKILL.md controls automatic reading, live assessment and reporting.
+This reference supports the Anti-Karen Agent Skill. It is not a separate behavior policy. The user's ON/OFF setting in SKILL.md controls automatic reading, live assessment and reporting. It does not control installation of the benchmark files. A missing component, an unrun evaluation, or a previous one-time import exclusion is not an OFF setting. See the installation and update contract in SKILL.md.
 
 ## Two different sources of evidence
 

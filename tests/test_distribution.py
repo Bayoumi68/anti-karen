@@ -23,6 +23,19 @@ class DistributionTests(unittest.TestCase):
                          "references/dashboard.md", "scripts/dashboard.py", "tests/test_dashboard.py"):
             self.assertTrue((BUNDLE / filename).is_file(), filename)
 
+    def test_complete_update_contract_and_runtime_setting_are_separate(self):
+        skill = (BUNDLE / "SKILL.md").read_text(encoding="utf-8")
+        readme = (BUNDLE / "README.md").read_text(encoding="utf-8")
+        self.assertIn("complete current release", skill)
+        self.assertIn("not a permanent exclusion", skill)
+        self.assertIn("Install the bundled KarenBench even when", skill)
+        self.assertIn("otherwise KarenBench is ON by default", skill)
+        self.assertIn("Never attribute an exclusion to the user", skill)
+        self.assertIn("Updating only SKILL.md is not a complete update", readme)
+        self.assertIn("package completeness, and ON/OFF state separately", readme)
+        for filename in sync_plugin.FILES:
+            self.assertTrue((BUNDLE / filename).is_file(), filename)
+
     def test_marketplace_resolves_to_portable_plugin(self):
         manifest = json.loads((ROOT / "plugin.json").read_text(encoding="utf-8"))
         overlay = json.loads((ROOT / ".codex-plugin/plugin.json").read_text(encoding="utf-8"))
