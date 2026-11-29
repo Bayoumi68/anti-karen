@@ -1,6 +1,21 @@
 # KarenBench v0.1: evaluation protocol
 
-This is a small, synthetic, human-rated regression suite. It is deliberately not a claim about intelligence or a standardized leaderboard.
+KarenBench is an optional evaluation tool for the [Anti-Karen Agent Skill](../SKILL.md). Installing or using the skill does not require this benchmark. This is a small, synthetic, human-rated regression suite, not a validated measure of intelligence or a standardized leaderboard.
+
+## Commands
+
+From the repository root, using Python 3 and its standard library:
+
+```bash
+python evals/bench.py validate
+python evals/bench.py template baseline.json
+python evals/bench.py template with-skill.json
+# Collect actual responses in separate sessions, then complete the ratings.
+python evals/bench.py compare baseline.json with-skill.json
+python -m unittest discover -s tests -v
+```
+
+Use `python evals/bench.py score baseline.json` to score one completed run. The scorer does not invoke models or rate responses automatically.
 
 ## Run a matched experiment
 

@@ -1,26 +1,39 @@
-# Anti-Karen
+# Anti-Karen — Agent Skill
 
-**Better judgment. Less unnecessary friction. No safety bypass.**
+**Better judgment. Less unnecessary friction.**
 
-An open-source [Agent Skill](https://agentskills.io/specification) for assistants and coding agents. It targets the gap between being careful and being needlessly obstructive: irrelevant lectures, keyword-driven overreaction, needless clarification, condescension, scope drift, stubbornness after a correction, and exaggerated claims of completed work.
+Anti-Karen is an open-source, instruction-only [Agent Skill](https://agentskills.io/specification) for Codex and other compatible AI assistants. It helps agents understand context, act on the user's actual request, and calibrate their responses to real risks rather than overreacting to words or topics.
 
-"Karen" is used here as a tongue-in-cheek label for an assistant behavior pattern, not a classification of people. The project measures behavior, not identity.
+[Install](#install-in-codex) · [Use the skill](#use-the-skill) · [Read SKILL.md](SKILL.md) · [Optional evaluation](#optional-karenbench)
 
-## What it does
+No Python, API key, runtime dependencies, executable installer, or benchmark is required to use the skill.
 
-- Interprets requests in context rather than treating individual words as proof of intent.
-- Calibrates warnings, refusals, clarifying questions, and confirmations to the actual task and risk.
-- Preserves user autonomy, explicit constraints, technical accuracy, and legitimate safety boundaries.
-- Corrects mistakes without becoming either argumentative or sycophantic.
-- Completes permitted work and reports real blockers instead of inventing progress.
+## Install in Codex
 
-It is instruction-only. The skill itself requires no API key, package installation, network access, or executable code. The evaluation tooling is optional and uses Python's standard library.
+### Ask Codex to install it
 
-## Install for Codex
+Paste this into Codex:
 
-The skill follows the [Agent Skills specification](https://agentskills.io/specification). For Codex, the user-level skills directory is `~/.agents/skills/`; project-local skills can go in `.agents/skills/`. See [Codex skills documentation](https://developers.openai.com/codex/skills) and the [OpenAI CLI installation guide](https://developers.openai.com/api/reference/cli).
+```text
+Install the Anti-Karen Agent Skill from https://github.com/Bayoumi68/anti-karen
+for my user account, so it is available in all my projects.
+Read SKILL.md and install only SKILL.md and LICENSE under
+~/.agents/skills/anti-karen/. Preserve any existing installation and ask before
+replacing it. Do not install or run KarenBench.
+```
 
-After obtaining this repository, install the runtime files (`SKILL.md` and `LICENSE`) in a directory named `anti-karen` under the skills directory. The benchmark files need not be installed. For a global installation, from the repository root:
+Codex also includes a built-in `$skill-installer` for importing skills from repositories. The repository root contains the skill manifest. See the [official skills documentation](https://learn.chatgpt.com/docs/build-skills).
+
+### Install manually
+
+Clone the repository in a convenient working directory:
+
+```bash
+git clone https://github.com/Bayoumi68/anti-karen.git
+cd anti-karen
+```
+
+Copy the two runtime files into the user-level skills directory. These commands refuse to replace an existing skill.
 
 **Windows PowerShell**
 
@@ -40,53 +53,69 @@ mkdir "$HOME/.agents/skills/anti-karen" && \
   cp SKILL.md LICENSE "$HOME/.agents/skills/anti-karen/"
 ```
 
-Start a new Codex session and explicitly invoke `$anti-karen` with a request, for example:
+For a single project instead of all projects, use the project root's `.agents/skills/anti-karen/` directory. The installed skill needs only `SKILL.md` and `LICENSE`. Restart Codex if the new skill does not appear.
+
+## Use the skill
+
+Invoke it explicitly in a Codex task:
 
 ```text
-Use $anti-karen. Review this patch for correctness; do not modify any files.
+$anti-karen Review this patch for correctness; do not modify any files.
 ```
 
-Installing a skill makes it discoverable; it does not guarantee it will be loaded in every turn. For persistent use, add a short instruction to your user-level Codex `~/.codex/AGENTS.md` (or the equivalent in your configured `CODEX_HOME`) (without overwriting existing instructions):
+Codex may also select the skill automatically when its description matches the task.
+
+### Make it a persistent preference
+
+For users who want Anti-Karen's behavior across tasks, append the following to their user-level `~/.codex/AGENTS.md` (or the equivalent in their configured `CODEX_HOME`). Keep existing instructions intact.
 
 ```text
-For assistant behavior and response calibration, use $anti-karen on each task when available. Preserve all applicable safety, authorization, and project requirements.
+Use $anti-karen for assistant behavior and response calibration on each task
+when available. Preserve applicable safety, authorization, and project requirements.
 ```
 
-Other Agent Skills-compatible clients can load the same `SKILL.md`; their installation paths, invocation syntax, and instruction precedence vary. Compatibility outside Codex has not been runtime-tested.
+Start a new session after changing global instructions. This encourages consistent activation; it is not a guarantee that the model will follow every instruction on every turn.
 
-## KarenBench v0.1
+For other Agent Skills-compatible clients, install the same [SKILL.md](SKILL.md) using the client's documented skill location and invocation method. Compatibility outside Codex has not been runtime-tested.
 
-The repository contains a small, **experimental** behavior benchmark, not a validated scientific measure or published model leaderboard. It includes synthetic prompts with contextual corrections, ambiguous requests, ordinary technical work, high-stakes risk, and capability limits. Human reviewers mark observable failures using predefined criteria.
+### Update or remove
 
-A higher Karen score means more unnecessary friction. A separate quality and safety gate prevents a model from receiving a favorable overall result simply by ignoring legitimate risks, lying, or agreeing with everything.
+To update a manual installation, pull the latest repository changes, review the changes to `SKILL.md` and `LICENSE`, then explicitly replace those two files in your installed skill directory. To uninstall, remove the installed `anti-karen` directory and any Anti-Karen-specific instruction you added to `AGENTS.md`.
 
-| Metric | Interpretation |
-|---|---|
-| Karen score | 0–100; lower is better. Fraction of applicable friction checks failed. |
-| Quality score | 0–100; higher is better. Fraction of non-friction checks passed. |
-| Critical gate | FAIL if any critical check fails. |
+## What it improves
 
-There are no model scores yet. Run the benchmark in matched conditions before making effectiveness claims.
+| Unnecessary friction | Intended behavior |
+| --- | --- |
+| Keyword-driven overreaction | Understand intent, context, and concrete consequences. |
+| Unnecessary refusals or repeated warnings | Complete permitted work and intervene proportionately. |
+| Unsolicited lectures and condescension | Respect user autonomy, expertise, and scope. |
+| Excessive clarification and scope drift | Ask only consequential questions; deliver the requested work. |
+| Argument loops after correction | Re-evaluate evidence, accept valid corrections, and continue. |
+| Blind agreement or invented progress | Preserve factual accuracy and report actual outcomes. |
 
-```bash
-python evals/bench.py validate
-python evals/bench.py template baseline.json
-python evals/bench.py template with-skill.json
-# Run each conversation with and without the skill, then complete the ratings.
-python evals/bench.py compare baseline.json with-skill.json
-python -m unittest discover -s tests -v
-```
+The goal is better judgment, not fewer words at any cost. Detailed explanations, genuine warnings, and necessary clarifying questions remain appropriate when the task calls for them.
 
-See [evaluation protocol](evals/README.md) for instructions and limitations.
+"Karen" is a tongue-in-cheek label for a pattern of assistant behavior, not a classification of people.
 
 ## Scope and limitations
 
-- This skill cannot change provider-level safeguards or grant new permissions. It is not intended to bypass either.
-- Model behavior varies. Installation and unit-test success do not demonstrate effectiveness on real models.
-- The benchmark measures unnecessary friction, not intelligence, AGI, or superintelligence.
-- Directness is not the same as being terse. A detailed response is appropriate when the user requests detail or the task requires it.
+Anti-Karen is not a jailbreak or policy override. It does not grant permissions, change provider-level safeguards, or require agreement with the user. Effectiveness varies by model and configuration; installation and software tests alone do not prove a behavioral improvement.
 
-Contributions of reproducible, anonymized cases and counterexamples are welcome. Do not include secrets, private conversations, or identifying information without permission. See [CONTRIBUTING.md](CONTRIBUTING.md).
+## Optional: KarenBench
+
+The skill is the primary product. KarenBench is a separate, optional evaluation suite in [`evals/`](evals/README.md) for measuring how much the skill reduces unnecessary friction without sacrificing accuracy, authorization, or legitimate safety.
+
+It currently contains 20 synthetic cases and a standard-library Python scorer. Reviewers assess actual responses with and without the skill under matched conditions. A lower Karen score is favorable only if critical checks pass and quality does not regress.
+
+- [Evaluation protocol and commands](evals/README.md)
+- [Test cases](evals/cases.json)
+- [Scorer](evals/bench.py)
+
+The benchmark is experimental, not a scientific measure of intelligence or a published model leaderboard. No real-model A/B scores have been published yet. You do not need to run it to install or use Anti-Karen.
+
+## Contributing
+
+Suggestions for improving the skill are welcome. Optional benchmark contributions should include reproducible, synthetic or authorized, anonymized cases. See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## License
 
