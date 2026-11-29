@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Synchronize the distributable skill and Codex overlay from canonical sources."""
 import argparse
+import hashlib
 import json
 from pathlib import Path
 import re
@@ -15,6 +16,7 @@ FILES = (
     "references/runtime.md",
     "references/dashboard.md",
     "scripts/dashboard.py",
+    "scripts/verify_install.py",
     "tests/test_dashboard.py",
     "evals/README.md",
     "evals/bench.py",
@@ -36,7 +38,20 @@ def expected_files():
     )}
     overlay["skills"] = "./skills/"
     overlay.update(manifest["extensions"]["com.openai"])
-    expected = {BUNDLE / name: (ROOT / name).read_bytes() for name in FILES}
+    contents = {name: (ROOT / name).read_bytes() for name in FILES}
+    expected = {BUNDLE / name: data for name, data in contents.items()}
+    package = {
+        "schema_version": 1,
+        "name": manifest["name"],
+        "version": manifest["version"],
+        "distribution": "skills/anti-karen",
+        "digest": "sha256-lf",
+        "files": {name: hashlib.sha256(data.replace(b"\r\n", b"\n")).hexdigest()
+                  for name, data in contents.items()},
+    }
+    inventory = (json.dumps(package, indent=2, ensure_ascii=False) + "\n").encode("utf-8")
+    expected[ROOT / "package-manifest.json"] = inventory
+    expected[BUNDLE / "package-manifest.json"] = inventory
     expected[ROOT / ".codex-plugin" / "plugin.json"] = (
         json.dumps(overlay, indent=2, ensure_ascii=False) + "\n"
     ).encode("utf-8")

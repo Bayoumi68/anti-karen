@@ -1,6 +1,6 @@
 {
   "name": "anti-karen",
-  "version": "0.5.3",
+  "version": "0.5.4",
   "description": "A context-aware Agent Skill that reduces unnecessary AI friction and provides user-controlled KarenBench indicators.",
   "author": {
     "name": "Bayoumi68",
@@ -13,7 +13,7 @@
   "interface": {
     "displayName": "Anti-Karen",
     "shortDescription": "Better judgment. Less unnecessary friction.",
-    "longDescription": "An instruction-based skill for contextual judgment, respect for user expertise, and disciplined execution. Includes ten KarenBench criteria, including Slacker Index, optional live indicators, a local HTML dashboard, and measured evaluation results. No external service or authentication required.",
+    "longDescription": "An instruction-based skill for contextual judgment, respect for user expertise, and disciplined execution. Includes the complete KarenBench package: ten criteria including Slacker Index, live indicators (ON by default), a local HTML dashboard, and measured evaluation tools. Normal updates include all required release files. No external service or authentication required.",
     "developerName": "Bayoumi68",
     "category": "Productivity",
     "capabilities": [
@@ -24,7 +24,7 @@
     "defaultPrompt": [
       "Use Anti-Karen to review this task and keep the response focused.",
       "KarenBench status",
-      "KarenBench off"
+      "KarenBench dashboard"
     ],
     "websiteURL": "https://github.com/Bayoumi68/anti-karen",
     "supportURL": "https://github.com/Bayoumi68/anti-karen/issues",

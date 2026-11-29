@@ -67,9 +67,17 @@ For a single project, use the project root's `.agents/skills/anti-karen/` direct
 
 ## Complete installation and update contract
 
-For any compatible host, including a personal skill importer, use the complete current `skills/anti-karen/` directory. Installers and update agents must verify the actual inventory against the current upstream release, including new or previously omitted files. Updating only SKILL.md is not a complete update. The canonical distribution inventory is defined in [scripts/sync_plugin.py](scripts/sync_plugin.py); it includes the license, runtime and dashboard guides, dashboard renderer, evaluation corpus and scorer, and supporting documentation and tests.
+**`Update the skill` is a complete update request.** No extra prompt to restore KarenBench is required. For any compatible host, including a personal skill importer, fetch the current upstream `skills/anti-karen/` directory and its [package manifest](skills/anti-karen/package-manifest.json) from the same revision. Installers and update agents must verify the actual inventory against the current upstream release, including new or previously omitted files. Updating only SKILL.md is not a complete update. The machine-readable `package-manifest.json` lists the version, required release files and their SHA-256 content digests. It is generated from the canonical inventory in [scripts/sync_plugin.py](scripts/sync_plugin.py). A read-only verifier detects missing and modified files, including an old core-only installation that already reports the latest version.
 
-Preserve explicitly established user-owned settings, reports, and history. Do not mistake an old one-time instruction to exclude evaluation files for a continuing preference or an OFF setting. Restore those files on a normal complete update unless the user explicitly excludes them for the current operation or has an applicable continuing exclusion. KarenBench is ON by default unless the user has explicitly selected OFF. An OFF setting does not remove bundled files; installing the benchmark does not automatically execute the full measured evaluation.
+From a trusted checkout of the new upstream release, verify an installed skill directory with:
+
+```bash
+python -B scripts/verify_install.py --installed /path/to/installed/anti-karen
+```
+
+The default expected manifest is the checkout's `package-manifest.json`; use `--manifest` to supply the manifest from another verified upstream revision. Do not run the verifier against only the installed copy's self-reported manifest. A managed skill importer should use the equivalent inventory and content checks through its own file APIs. If it cannot inspect the actual files, it must report incomplete verification. A matching version and core-only smoke test do not establish package completeness.
+
+Preserve explicitly established user-owned settings, reports, and history. Do not mistake an old one-time instruction to exclude evaluation files for a continuing preference or an OFF setting. Restore those files on a normal complete update without asking for an extra prompt, unless the user explicitly excludes them for the current operation or has an applicable continuing exclusion. In that case report the installation as partial. An installer's previous decision, the existing incomplete file list, or an inferred preference is not an applicable continuing exclusion. KarenBench is ON by default unless the user has explicitly selected OFF. An OFF setting does not remove bundled files; installing the benchmark does not automatically execute the full measured evaluation.
 
 Report the verified installed version, package completeness, and ON/OFF state separately. If the host cannot import or execute a component, report the limitation instead of describing a partial update as complete or claiming that the user requested an exclusion.
 

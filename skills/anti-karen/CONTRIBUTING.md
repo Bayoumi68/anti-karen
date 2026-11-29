@@ -19,7 +19,7 @@ python scripts/sync_plugin.py
 python scripts/sync_plugin.py --check
 ```
 
-The sync script defines the canonical complete package inventory, copies the declared source files, and generates the Codex compatibility manifest from portable metadata. A complete installation or update must include that inventory; runtime ON/OFF preferences do not change it. It does not copy local ratings, measured reports, caches, or secrets. CI checks that both distribution formats match exactly.
+The sync script defines the canonical complete package inventory, copies the declared source files, generates the Codex compatibility manifest from portable metadata, and generates a versioned package-manifest.json with the content digests of all required files (excluding the manifest itself). The root and bundled package manifests must match. Use scripts/verify_install.py with a trusted upstream manifest to verify installed files, not merely a reported version. A complete installation or update must include that inventory; runtime ON/OFF preferences do not change it. It does not copy local ratings, measured reports, caches, or secrets. CI checks that both distribution formats match exactly.
 
 ## Validation
 

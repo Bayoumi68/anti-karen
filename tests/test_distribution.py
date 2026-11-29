@@ -2,6 +2,8 @@ import importlib.util
 import json
 from pathlib import Path
 import subprocess
+import shutil
+import tempfile
 import sys
 import unittest
 
@@ -14,7 +16,7 @@ spec.loader.exec_module(sync_plugin)
 
 class DistributionTests(unittest.TestCase):
     def test_generated_files_match_canonical_source(self):
-        self.assertEqual(sync_plugin.sync(check=True), len(sync_plugin.FILES) + 1)
+        self.assertEqual(sync_plugin.sync(check=True), len(sync_plugin.FILES) + 3)
 
     def test_one_discoverable_skill_in_plugin_bundle(self):
         self.assertEqual(list((ROOT / "skills").rglob("SKILL.md")), [BUNDLE / "SKILL.md"])
@@ -35,6 +37,51 @@ class DistributionTests(unittest.TestCase):
         self.assertIn("package completeness, and ON/OFF state separately", readme)
         for filename in sync_plugin.FILES:
             self.assertTrue((BUNDLE / filename).is_file(), filename)
+
+    def test_upstream_manifest_verifies_complete_and_incomplete_installations(self):
+        upstream = ROOT / "package-manifest.json"
+        manifest = json.loads(upstream.read_text(encoding="utf-8"))
+        self.assertEqual(set(manifest["files"]), set(sync_plugin.FILES))
+        self.assertEqual(manifest["version"], json.loads((ROOT / "plugin.json").read_text(encoding="utf-8"))["version"])
+        cmd = [sys.executable, "-B", str(ROOT / "scripts/verify_install.py"),
+               "--manifest", str(upstream), "--installed"]
+        with tempfile.TemporaryDirectory() as tmp:
+            target = Path(tmp) / "anti-karen"
+            target.mkdir()
+            # A version-correct but core-only skill is the regression case.
+            shutil.copy2(BUNDLE / "SKILL.md", target / "SKILL.md")
+            incomplete = subprocess.run(cmd + [str(target)], capture_output=True, text=True)
+            self.assertEqual(incomplete.returncode, 1)
+            result = json.loads(incomplete.stdout)
+            self.assertEqual(result["installed_version"], manifest["version"])
+            self.assertFalse(result["complete"])
+            self.assertIn("evals/bench.py", result["missing"])
+            self.assertIn("references/runtime.md", result["missing"])
+            self.assertIn("scripts/dashboard.py", result["missing"])
+            self.assertFalse(result["manifest_matches"])
+            # A complete update repairs the missing files without touching user data.
+            user_file = target / "user-settings.json"
+            user_file.write_text('{"KarenBench":"OFF"}', encoding="utf-8")
+            shutil.copytree(BUNDLE, target, dirs_exist_ok=True)
+            verified = subprocess.run(cmd + [str(target)], capture_output=True, text=True, check=True)
+            result = json.loads(verified.stdout)
+            self.assertTrue(result["complete"])
+            self.assertEqual(result["required_file_count"], len(sync_plugin.FILES) + 1)
+            self.assertEqual(user_file.read_text(encoding="utf-8"), '{"KarenBench":"OFF"}')
+            self.assertEqual(result["runtime_setting"], "not verified by file inventory")
+            # The release manifest and version alone do not prove the installed content.
+            (target / "evals/bench.py").write_text("# stale", encoding="utf-8")
+            stale = subprocess.run(cmd + [str(target)], capture_output=True, text=True)
+            self.assertEqual(stale.returncode, 1)
+            self.assertIn("evals/bench.py", json.loads(stale.stdout)["modified"])
+
+    def test_update_request_is_sufficient(self):
+        skill = (BUNDLE / "SKILL.md").read_text(encoding="utf-8")
+        self.assertIn("Update the skill", skill)
+        self.assertIn("No additional request to include KarenBench is needed", skill)
+        self.assertIn("upstream** manifest", skill)
+        self.assertIn("core-only smoke test is not sufficient", skill)
+        self.assertIn('update-mode: "complete-release"', skill)
 
     def test_marketplace_resolves_to_portable_plugin(self):
         manifest = json.loads((ROOT / "plugin.json").read_text(encoding="utf-8"))

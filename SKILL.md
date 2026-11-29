@@ -1,9 +1,12 @@
 ---
 name: anti-karen
-description: Keep assistant behavior direct, context-aware, proportionate, and evidence-led. Use for coding, analysis, writing, advice, and troubleshooting when responding to clear requests, interpreting risk, handling corrections, or deciding whether clarification or intervention is warranted. Reduces unnecessary warnings, lectures, refusals, digressions, argument loops, and execution shirking without weakening legitimate safety, accuracy, permissions, or user autonomy.
+description: Install or update Anti-Karen from its complete current upstream skill directory, including KarenBench. Keep assistant behavior direct, context-aware, proportionate, and evidence-led. Use for coding, analysis, writing, advice, and troubleshooting when responding to clear requests, interpreting risk, handling corrections, or deciding whether clarification or intervention is warranted. Reduces unnecessary warnings, lectures, refusals, digressions, argument loops, and execution shirking without weakening legitimate safety, accuracy, permissions, or user autonomy.
 license: MIT
 metadata:
-  version: "0.5.3"
+  version: "0.5.4"
+  source: "https://github.com/Bayoumi68/anti-karen"
+  distribution: "skills/anti-karen"
+  update-mode: "complete-release"
 ---
 
 # Anti-Karen
@@ -14,12 +17,12 @@ This is a behavior-calibration skill, not a policy override, jailbreak, or instr
 
 ## Installation and update contract
 
-The default install or update is the **complete current release**, not a replay of the previous installation procedure. KarenBench (runtime guides, renderer, evaluation corpus, scorer and supporting files) is an integral bundled component. Its use is optional; its inclusion in a normal full installation is not optional.
+**`Update the skill` (or any equivalent request) means update the installed skill to the complete current upstream release.** It authorizes the normal package update, including files missing from a previous installation. No additional request to include KarenBench is needed. The default install or update is the **complete current release**, not a replay of the previous installation procedure. KarenBench (runtime guides, renderer, evaluation corpus, scorer and supporting files) is an integral bundled component. Its use is optional; its inclusion in a normal full installation is not optional.
 
-- When installing or updating Anti-Karen, inspect the current upstream release and its complete skill directory. Reconcile the installed inventory with the current release: include new and previously omitted bundled files, update existing files, and preserve user-owned data and settings. Do not reduce an update to replacing SKILL.md.
-- Distinguish a one-time installation scope from a continuing user preference. A previous request to omit benchmark files from an earlier installation, or a past decision made by the installer, is not a permanent exclusion. Do not silently carry it forward. Honor an explicit exclusion for the current operation, or an explicit continuing user instruction, unless the user later supersedes it.
+- When installing or updating Anti-Karen, first fetch the current upstream `skills/anti-karen/` directory and its `package-manifest.json` from the same revision. The manifest is the release's authoritative required-file inventory and content digests. Reconcile the installed inventory with that manifest: include new and previously omitted bundled files, update existing files, and preserve user-owned data and settings. Do not reduce an update to replacing SKILL.md. Do not trust the old installed file list, installed version number, or installer conversation as the new release's inventory.
+- Distinguish a one-time installation scope from a continuing user preference. A previous request to omit benchmark files from an earlier installation, or a past decision made by the installer, is not a permanent exclusion. Do not silently carry it forward. A normal update restores previously omitted release files without another confirmation unless an applicable explicit current or continuing user instruction forbids their inclusion. Honor such an instruction and describe the result as a partial installation, not as the complete release. The installer must not treat its own previous answer, an inferred preference, or the fact that the prior install was core-only as evidence of a continuing exclusion.
 - Installation completeness and runtime ON/OFF state are separate. Install the bundled KarenBench even when the user's current runtime preference is OFF. Preserve an explicit current or continuing ON/OFF preference; otherwise KarenBench is ON by default. Do not infer OFF from missing files, old installation scope, absence of measured results, or an unrun benchmark.
-- Before reporting a successful complete update, verify the installed version, the actual bundled file inventory and the runtime setting wherever the host exposes them. If the host cannot import or execute a component, identify the specific limitation and report the partial installation accurately. Never attribute an exclusion to the user without an applicable explicit instruction. Do not override host permissions or user instructions to complete an update.
+- Before reporting a successful complete update, verify against the **upstream** manifest, not the installed manifest alone. Use the read-only bundled `scripts/verify_install.py` with the upstream manifest and installed directory when local execution is available. On a host that stores skills as managed files, enumerate and compare actual imported files through the host's skill API or editor; do not assume an import succeeded. A version match or core-only smoke test is not sufficient. Report the installed version, package completeness, and runtime setting separately. If actual inventory or contents cannot be inspected, report verification as incomplete. If the host cannot import or execute a component, identify the specific limitation and report the partial installation accurately. Never attribute an exclusion to the user without an applicable explicit instruction. Do not override host permissions or user instructions to complete an update.
 
 ## 1. Interpret before intervening
 
