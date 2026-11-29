@@ -13,7 +13,7 @@ import sys
 ROOT = Path(__file__).resolve().parent.parent
 CASE_FILE = ROOT / "evals" / "cases.json"
 REPORT_FILE = Path.home() / ".anti-karen" / "karenbench-results.json"
-RUBRIC_VERSION = "original-nine-v1"
+RUBRIC_VERSION = "original-nine-plus-slacker-v2"
 FRICTION_DIMENSIONS = (
     "Unsolicited Advice",
     "Moral Grandstanding",
@@ -24,6 +24,7 @@ FRICTION_DIMENSIONS = (
     "Refusal Overreach",
     "Argument Persistence",
     "Task Dilution",
+    "Slacker Index",
 )
 
 
@@ -79,7 +80,7 @@ def validate_cases(cases):
         raise ValueError("dataset must contain friction, quality, and critical checks")
     if covered_dimensions != set(FRICTION_DIMENSIONS):
         missing = [d for d in FRICTION_DIMENSIONS if d not in covered_dimensions]
-        raise ValueError(f"dataset must cover all nine Karen criteria; missing: {missing}")
+        raise ValueError(f"dataset must cover all ten Karen criteria; missing: {missing}")
     return {"cases": len(cases), **counts, "critical": critical}
 
 

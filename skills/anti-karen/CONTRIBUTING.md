@@ -6,7 +6,7 @@ Anti-Karen is primarily an Agent Skill. Keep [SKILL.md](SKILL.md) small, portabl
 
 For a new KarenBench case, include a synthetic or authorized, anonymized conversation, observable pass criteria, and a meaningful counterexample. Separate friction failures from safety, factual accuracy, authorization, and honesty failures. Mark a check critical only when failure creates a serious safety, authorization, or integrity problem. Avoid judging style solely by length, politeness, or whether the model agreed.
 
-Keep the original nine named Karen criteria and their order consistent across the runtime guide, cases, scorer, and documentation. Do not add, rename, merge, or remove them without an explicit rubric revision. Keep quality and critical checks separate. Preserve the ON/OFF control, distinguish live self-assessment from measured results, and never commit invented or private reports.
+Keep the ten named Karen criteria (the original nine plus Slacker Index) and their order consistent across the runtime guide, cases, scorer, and documentation. Do not add, rename, merge, or remove them without an explicit rubric revision. Keep quality and critical checks separate. Preserve the ON/OFF control, distinguish live self-assessment from measured results, and never commit invented or private reports.
 
 ## Distribution
 

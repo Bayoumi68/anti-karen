@@ -45,7 +45,7 @@ class DistributionTests(unittest.TestCase):
         self.assertFalse((BUNDLE / "references/karenbench-results.json").exists())
         result = subprocess.run([sys.executable, str(BUNDLE / "evals/bench.py"), "validate"],
                                 capture_output=True, text=True, check=True)
-        self.assertEqual(json.loads(result.stdout)["cases"], 20)
+        self.assertEqual(json.loads(result.stdout)["cases"], 26)
 
 
 if __name__ == "__main__":

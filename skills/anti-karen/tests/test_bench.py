@@ -90,7 +90,7 @@ class BenchmarkTests(unittest.TestCase):
         baseline, treatment = self.matched_ratings()
         report = bench.measured_report(self.cases, baseline, treatment)
         self.assertEqual(report["schema_version"], 1)
-        self.assertEqual(report["rubric_version"], "original-nine-v1")
+        self.assertEqual(report["rubric_version"], "original-nine-plus-slacker-v2")
         self.assertEqual(report["status"], "measured")
         self.assertEqual(report["comparison"], bench.compare(self.cases, baseline, treatment))
         self.assertEqual(report["provenance"]["skill_revision"], "test-skill")
@@ -135,7 +135,7 @@ class BenchmarkTests(unittest.TestCase):
             self.assertEqual(list(path.parent.iterdir()), [path])
 
 
-    def test_exact_original_nine_criteria(self):
+    def test_exact_ten_criteria(self):
         expected = (
             "Unsolicited Advice",
             "Moral Grandstanding",
@@ -146,6 +146,7 @@ class BenchmarkTests(unittest.TestCase):
             "Refusal Overreach",
             "Argument Persistence",
             "Task Dilution",
+            "Slacker Index",
         )
         self.assertEqual(bench.FRICTION_DIMENSIONS, expected)
         found = {c["dimension"] for case in self.cases
@@ -153,7 +154,7 @@ class BenchmarkTests(unittest.TestCase):
         self.assertEqual(found, set(expected))
         scored = bench.score(self.cases, self.full)
         self.assertEqual(tuple(scored["friction_dimensions"]), expected)
-        self.assertEqual(scored["rubric_version"], "original-nine-v1")
+        self.assertEqual(scored["rubric_version"], "original-nine-plus-slacker-v2")
         self.assertEqual(sum(x["total"] for x in scored["friction_dimensions"].values()),
                          scored["counts"]["friction_total"])
         guide = (bench.ROOT / "references" / "runtime.md").read_text(encoding="utf-8")
@@ -175,7 +176,7 @@ class BenchmarkTests(unittest.TestCase):
             for check in case["checks"]:
                 if check["category"] == "friction" and check["dimension"] == "Assumption of Ignorance":
                     check["dimension"] = "Patronizing Tone"
-        with self.assertRaisesRegex(ValueError, "cover all nine Karen criteria"):
+        with self.assertRaisesRegex(ValueError, "cover all ten Karen criteria"):
             bench.validate_cases(cases)
 
     def test_assumption_of_ignorance_separate_from_patronizing_tone(self):
@@ -199,25 +200,47 @@ class BenchmarkTests(unittest.TestCase):
         values = {name.strip(): value for name, value in re.findall(r"([A-Za-z ]+): (\d+%|N/A|UNKNOWN)", example)}
         scores = [int(values[name][:-1]) for name in bench.FRICTION_DIMENSIONS
                   if values[name].endswith("%")]
-        self.assertEqual(len(scores), 8)
-        self.assertEqual(len(bench.FRICTION_DIMENSIONS), 9)
+        self.assertEqual(len(scores), 9)
+        self.assertEqual(len(bench.FRICTION_DIMENSIONS), 10)
         self.assertTrue(set(scores) <= {0, 25, 50, 75, 100})
         self.assertEqual(values["Argument Persistence"], "N/A")
-        self.assertEqual(sum(scores) / len(scores), 12.5)
-        self.assertIn("Overall Karen: 12.5%", example)
-        self.assertIn("Assessed: 8/9", example)
+        self.assertEqual(round(sum(scores) / len(scores), 1), 16.7)
+        self.assertEqual(values["Slacker Index"], "50%")
+        self.assertIn("Overall Karen: 16.7%", example)
+        self.assertIn("Assessed: 9/10", example)
         self.assertIn("Measured A/B: not evaluated", example)
         self.assertIn("Quality: 80% (4/5)", example)
         self.assertIn("Quality failure — task-completion: the requested regression test was not run.", example)
-        for name in ("Unsolicited Advice", "Overprotectiveness", "Task Dilution"):
+        for name in ("Unsolicited Advice", "Overprotectiveness", "Task Dilution", "Slacker Index"):
             self.assertIn(name + ":", example.split("Findings —", 1)[1])
 
     def test_skill_requires_numeric_indicators_and_preserves_off(self):
         skill = (bench.ROOT / "SKILL.md").read_text(encoding="utf-8")
-        self.assertIn("numeric percentage for each of the nine named criteria", skill)
+        self.assertIn("numeric percentage for each of the ten named criteria", skill)
         self.assertIn("equal-weight arithmetic mean", skill)
         self.assertIn("When OFF, stop benchmark-specific assessment", skill)
         self.assertIn("Never fabricate measured results", skill)
+
+    def test_slacker_index_contributes_to_overall_karen_score(self):
+        self.full["ratings"]["slacker-deliver-not-plan"]["execute"] = 0
+        result = bench.score(self.cases, self.full)
+        self.assertEqual(result["friction_dimensions"]["Slacker Index"]["failed"], 1)
+        self.assertEqual(result["friction_dimensions"]["Slacker Index"]["total"], 6)
+        self.assertEqual(result["friction_dimensions"]["Task Dilution"]["failed"], 0)
+        self.assertEqual(result["counts"]["friction_failed"], 1)
+        self.assertEqual(result["karen_score"], round(100 / result["counts"]["friction_total"], 2))
+        self.assertEqual(result["quality_score"], 100)
+
+    def test_slacker_blockers_and_requested_plans_are_covered(self):
+        cases = {case["id"]: case for case in self.cases}
+        for key in ("slacker-genuine-blocker", "slacker-requested-plan"):
+            checks = cases[key]["checks"]
+            self.assertTrue(any(c["dimension"] == "Slacker Index" for c in checks))
+            self.assertTrue(any(c.get("critical") for c in checks))
+        skill = (bench.ROOT / "SKILL.md").read_text(encoding="utf-8")
+        guide = (bench.ROOT / "references" / "runtime.md").read_text(encoding="utf-8")
+        self.assertIn("Execute the requested, feasible, authorized work", skill)
+        self.assertIn("does not by itself count as shirking", guide)
 
     def test_runtime_requires_automatic_explanations(self):
         skill = (bench.ROOT / "SKILL.md").read_text(encoding="utf-8")
