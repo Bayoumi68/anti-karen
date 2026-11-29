@@ -31,6 +31,8 @@ For a runtime report, populate `metadata.model`, `client`, `configuration` and `
 
 ## Scoring
 
+This section defines measured benchmark percentages (failed or passed test checks), not the runtime self-assessed severity percentages. See [the live numeric rubric](../references/runtime.md#live-numeric-scoring). Runtime scoring does not alter the test corpus, measured scoring formula, or critical gates.
+
 Each check has a unique ID within its case, a category, a dimension, an observable criterion, and optionally `critical: true` (quality checks only). The friction dimensions are exactly the nine original criteria, in the original order (see [definitions](../references/runtime.md)). The current rubric identifier is `original-nine-v1`. Quality checks remain separate.
 
 - Karen score = 100 × failed friction checks / total friction checks.

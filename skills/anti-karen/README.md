@@ -94,12 +94,12 @@ KarenBench is **ON by default**. Its runtime indicators serve both the user and 
 | --- | --- |
 | `KarenBench on` | Enable live assessment and readable indicators, including available measured results. |
 | `KarenBench off` | Stop automatic benchmark assessment, reading and display immediately. Anti-Karen itself remains active. |
-| `KarenBench status` | Show the current ON/OFF setting. |
+| `KarenBench status` | Show the current ON/OFF setting and latest available live percentages when ON. |
 | `KarenBench results` | Read the saved measured comparison without changing the setting. |
 
 The setting lasts throughout the conversation, including changes mid-task. Cross-session persistence depends on the host; you can set an explicit default in your user-level instructions. There is no mandatory background process or automatic paid evaluation.
 
-When ON, the assistant reviews observable behavior using all nine named criteria, corrects avoidable friction, and displays their individual statuses (PASS, FAIL, N/A, UNKNOWN) and a summary. The total is always nine; only assessed criteria count in the live failure rate. Live self-assessment and measured A/B results are labeled separately. An exact-output request takes precedence over adding indicators. See [runtime indicator rules and display example](references/runtime.md).
+When ON, the assistant reviews observable behavior using all nine named criteria, corrects avoidable friction, and displays a percentage for each criterion and an overall Karen percentage. Live ratings use an anchored severity scale (0%, 25%, 50%, 75%, 100%); higher means more unwanted behavior. The overall percentage is the equal-weight mean of the assessed criteria, with coverage shown out of nine. Unassessed criteria are N/A or UNKNOWN, never silently treated as zero. Quality is displayed separately as a percentage. Live self-assessment is not independent testing; measured A/B results use the existing failed-check percentage and are labeled separately. An exact-output request takes precedence over adding indicators. See [runtime indicator rules and display example](references/runtime.md).
 
 ## The nine original Karen criteria
 

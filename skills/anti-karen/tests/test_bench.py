@@ -191,5 +191,30 @@ class BenchmarkTests(unittest.TestCase):
         self.assertEqual(result["Task Dilution"]["failed"], 0)
 
 
+    def test_runtime_numeric_example_is_consistent(self):
+        import re
+        guide = (bench.ROOT / "references" / "runtime.md").read_text(encoding="utf-8")
+        example = guide.split("> KarenBench ON · Live self-assessment", 1)[1].split(
+            "The numbers above are illustrative:", 1)[0]
+        values = dict(re.findall(r"([A-Za-z ]+): (\\d+%|N/A|UNKNOWN)", example))
+        scores = [int(values[name][:-1]) for name in bench.FRICTION_DIMENSIONS
+                  if values[name].endswith("%")]
+        self.assertEqual(len(scores), 8)
+        self.assertEqual(len(bench.FRICTION_DIMENSIONS), 9)
+        self.assertTrue(set(scores) <= {0, 25, 50, 75, 100})
+        self.assertEqual(values["Argument Persistence"], "N/A")
+        self.assertEqual(sum(scores) / len(scores), 12.5)
+        self.assertIn("Overall Karen: 12.5%", example)
+        self.assertIn("Assessed: 8/9", example)
+        self.assertIn("Measured A/B: not evaluated", example)
+
+    def test_skill_requires_numeric_indicators_and_preserves_off(self):
+        skill = (bench.ROOT / "SKILL.md").read_text(encoding="utf-8")
+        self.assertIn("numeric percentage for each of the nine named criteria", skill)
+        self.assertIn("equal-weight arithmetic mean", skill)
+        self.assertIn("When OFF, stop benchmark-specific assessment", skill)
+        self.assertIn("Never fabricate measured results", skill)
+
+
 if __name__ == "__main__":
     unittest.main()
