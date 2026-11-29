@@ -427,6 +427,18 @@ class DashboardTests(unittest.TestCase):
         self.assertIn("ZIP only as a fallback", docs)
         self.assertIn("do not claim the skill can force the side panel", docs)
 
+    def test_local_codex_delivery_is_separate_from_cloud_delivery(self):
+        skill = (ROOT / "SKILL.md").read_text(encoding="utf-8")
+        docs = (ROOT / "references/dashboard.md").read_text(encoding="utf-8")
+        runtime = (ROOT / "references/runtime.md").read_text(encoding="utf-8")
+        for source in (skill, docs, runtime):
+            self.assertIn("native absolute local-file Markdown", source)
+            self.assertIn("dashboard_path", source)
+            self.assertIn("dashboard_uri", source)
+        local, cloud = docs.split("## Cloud / remote artifact delivery", 1)
+        self.assertIn("Do not apply cloud snapshot/export/attachment/ZIP", local)
+        self.assertIn("native in-conversation file preview", cloud)
+
     def test_editor_workflow_preserves_user_rules(self):
         skill = (ROOT / "SKILL.md").read_text(encoding="utf-8")
         docs = (ROOT / "references/dashboard.md").read_text(encoding="utf-8")
